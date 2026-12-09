@@ -15,8 +15,11 @@ local held = { seen = {}, errors = {} }
 local memo = {}
 
 local function view()
-  local v = state.view or (held.data and held.data.view)
-  return v == "simple" and "simple" or "detailed"
+  local simple = held.data and held.data.view == "simple" or false
+  if state.flip then
+    simple = not simple
+  end
+  return simple and "simple" or "detailed"
 end
 
 local function quote(s)
@@ -376,7 +379,7 @@ end
 local function table_lines(d, width, p)
   local cols = { 5, 6, 7 }
   local numbers = cols[1] + cols[2] + cols[3] + 2
-  local show_spark = width >= 58
+  local show_spark = width >= 56
   local spark_w = show_spark and 14 or 0
   local label_w = math.max(6, width - 2 - numbers - spark_w)
   local function row(label, label_style, values, value_styles, spark)
@@ -607,6 +610,9 @@ local function body(ctx, now)
       end
     end
   end
+  while #lines > math.max(0, height - 1) do
+    lines[#lines] = nil
+  end
   while #lines < height - 1 do
     lines[#lines + 1] = ""
   end
@@ -652,7 +658,9 @@ end
 
 local ACTIONS = {
   ["contributions.view"] = function()
-    state.view = view() == "detailed" and "simple" or "detailed"
+    if held.data then
+      state.flip = not state.flip
+    end
   end,
   ["contributions.refresh"] = function()
     state.force = true
