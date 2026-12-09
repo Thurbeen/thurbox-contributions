@@ -1,0 +1,594 @@
+#!/usr/bin/env python3
+"""Daily contribution counts across GitLab and GitHub, cached for a thurbox pane.
+
+  contributions show [--refresh]      print the cached grid at once; start a background
+                                      refresh when one is due: light (the last 2 days)
+                                      every 15 min, full (the year) every 4 h;
+                                      --refresh shortens the light gap to 2 min
+  contributions refresh [full|light]  fetch now, in the foreground
+  contributions days DATE...          print each forge's cached count for those days
+
+Configuration: $THURBOX_CONTRIBUTIONS_CONFIG, else
+$XDG_CONFIG_HOME/thurbox-contributions/config.toml (see config.example.toml).
+Cache: $XDG_CACHE_HOME/thurbox-contributions/.
+"""
+
+import datetime as dt
+import fcntl
+import json
+import math
+import os
+import subprocess
+import sys
+import time
+import tomllib
+
+STALE_S = 4 * 3600
+LIGHT_S = 15 * 60
+FORCE_GAP_S = 2 * 60
+LIGHT_DAYS = 2
+OVERLAP_DAYS = 2
+MAX_PAGES = 200
+PER_PAGE = 100
+SEARCH_PAGES = 10
+MAX_LEVELS = 7
+AUTO_LEVELS = 6
+
+CONTRIB_TARGETS = {"MergeRequest", "Issue", "WorkItem"}
+TARGET_ACTIONS = {"opened", "created", "closed", "accepted", "approved"}
+PUSH_ACTIONS = {"pushed to", "pushed new", "deleted"}
+
+GH_QUERY = """query($from: DateTime!, $to: DateTime!) {
+  viewer { login contributionsCollection(from: $from, to: $to) {
+    contributionCalendar { weeks { contributionDays { date contributionCount } } } } } }"""
+
+pause = time.sleep
+
+
+class ConfigError(Exception):
+    pass
+
+
+def xdg(var, fallback):
+    return os.environ.get(var) or os.path.join(os.path.expanduser("~"), fallback)
+
+
+def config_path():
+    return os.environ.get("THURBOX_CONTRIBUTIONS_CONFIG") or os.path.join(
+        xdg("XDG_CONFIG_HOME", ".config"), "thurbox-contributions", "config.toml"
+    )
+
+
+def cache_dir():
+    return os.path.join(xdg("XDG_CACHE_HOME", ".cache"), "thurbox-contributions")
+
+
+def cache_file(name):
+    return os.path.join(cache_dir(), name)
+
+
+def load_config(path=None):
+    path = path or config_path()
+    try:
+        with open(path, "rb") as f:
+            raw = tomllib.load(f)
+    except FileNotFoundError:
+        raw = {}
+    except (OSError, tomllib.TOMLDecodeError) as exc:
+        raise ConfigError(f"{path}: {exc}") from exc
+    return parse_config(raw)
+
+
+def parse_config(raw):
+    github = raw.get("github", {})
+    if not isinstance(github, dict):
+        raise ConfigError("[github] must be a table")
+    accounts = github.get("accounts", "all")
+    if accounts != "all" and not (
+        isinstance(accounts, list) and all(isinstance(a, str) and a for a in accounts)
+    ):
+        raise ConfigError('github.accounts must be "all" or a list of logins')
+    gitlab = []
+    seen = set()
+    for g in raw.get("gitlab", []):
+        if not isinstance(g, dict) or not isinstance(g.get("host"), str) or not g["host"]:
+            raise ConfigError("each [[gitlab]] needs a host")
+        name = g.get("name") or g["host"]
+        if not isinstance(name, str) or name.startswith("github:") or name in seen:
+            raise ConfigError(f"gitlab name {name!r} is invalid or used twice")
+        seen.add(name)
+        gitlab.append({"name": name, "host": g["host"]})
+    return {
+        "github": {"host": github.get("host", "github.com"), "accounts": accounts},
+        "gitlab": gitlab,
+        "scale": parse_scale(raw.get("scale", "auto")),
+    }
+
+
+def parse_scale(scale):
+    if scale == "auto":
+        return "auto"
+    ok = (
+        isinstance(scale, list)
+        and 1 <= len(scale) <= MAX_LEVELS
+        and all(isinstance(n, int) and not isinstance(n, bool) for n in scale)
+        and scale[0] == 1
+        and all(a < b for a, b in zip(scale, scale[1:], strict=False))
+    )
+    if not ok:
+        raise ConfigError(f'scale must be "auto" or 1 to {MAX_LEVELS} increasing whole numbers starting at 1')
+    return scale
+
+
+def today():
+    return dt.date.today()
+
+
+def window_start(day):
+    try:
+        return day.replace(year=day.year - 1)
+    except ValueError:
+        return day.replace(year=day.year - 1, day=28)
+
+
+def local_day(stamp):
+    return dt.datetime.fromisoformat(stamp.replace("Z", "+00:00")).astimezone().date().isoformat()
+
+
+def load():
+    try:
+        with open(cache_file("cache.json")) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"version": 1, "forges": {}}
+
+
+def save(cache):
+    path = cache_file("cache.json")
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(cache, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def sh(args, env=None, timeout=60):
+    out = subprocess.run(args, capture_output=True, text=True, env=env, timeout=timeout)
+    if out.returncode != 0:
+        last = (out.stderr or out.stdout).strip().splitlines()[-1:]
+        raise RuntimeError(" ".join(last) or "failed")
+    return out.stdout
+
+
+def counted(event):
+    action = event.get("action_name") or ""
+    return bool(
+        (action in PUSH_ACTIONS and event.get("push_data"))
+        or action == "commented on"
+        or (action in TARGET_ACTIONS and event.get("target_type") in CONTRIB_TARGETS)
+    )
+
+
+def gitlab_counts(host, after):
+    user = json.loads(sh(["glab", "api", "--hostname", host, "user"]))
+    days = {}
+    for page in range(1, MAX_PAGES + 1):
+        path = f"users/{user['id']}/events?after={after.isoformat()}&per_page={PER_PAGE}&page={page}&sort=asc"
+        batch = json.loads(sh(["glab", "api", "--hostname", host, path]))
+        if not batch:
+            return user["username"], days
+        for e in batch:
+            if counted(e):
+                day = local_day(e["created_at"])
+                days[day] = days.get(day, 0) + 1
+        pause(0.2)
+    raise RuntimeError(f"over {MAX_PAGES * PER_PAGE} events since {after}: kept the previous counts")
+
+
+def gh_accounts(host):
+    out = subprocess.run(
+        ["gh", "auth", "status", "--hostname", host], capture_output=True, text=True, timeout=30
+    )
+    users = []
+    for line in (out.stdout + out.stderr).splitlines():
+        for marker in (f"Logged in to {host} account", f"Failed to log in to {host} account"):
+            if marker in line:
+                users.append(line.split(marker, 1)[1].split()[0])
+    if not users and out.returncode != 0:
+        lines = (out.stderr or out.stdout).strip().splitlines()
+        raise RuntimeError(lines[-1].strip() if lines else "gh auth status failed")
+    return users
+
+
+def gh_env(host, login):
+    token = subprocess.run(
+        ["gh", "auth", "token", "--hostname", host, "--user", login],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    ).stdout.strip()
+    if not token:
+        raise RuntimeError("no gh token for this account")
+    return dict(os.environ, GH_TOKEN=token, GH_ENTERPRISE_TOKEN=token)
+
+
+def github_calendar(host, start, end, env):
+    tz = dt.datetime.now().astimezone().tzinfo
+    since = dt.datetime.combine(start, dt.time(0, 0), tz).isoformat()
+    until = dt.datetime.combine(end, dt.time(23, 59, 59), tz).isoformat()
+    raw = sh(
+        ["gh", "api", "--hostname", host, "graphql", "-f", "query=" + GH_QUERY]
+        + ["-f", f"from={since}", "-f", f"to={until}"],
+        env=env,
+    )
+    viewer = json.loads(raw)["data"]["viewer"]
+    days = {}
+    for week in viewer["contributionsCollection"]["contributionCalendar"]["weeks"]:
+        for d in week["contributionDays"]:
+            if d["contributionCount"]:
+                days[d["date"]] = d["contributionCount"]
+    return viewer["login"], days
+
+
+def github_search_counts(host, login, start, env):
+    days = {}
+    since = (start - dt.timedelta(days=1)).isoformat()
+    for page in range(1, SEARCH_PAGES + 1):
+        raw = sh(
+            ["gh", "api", "--hostname", host, "-X", "GET", "search/issues"]
+            + ["-f", f"q=author:{login} created:>={since}"]
+            + ["-f", f"per_page={PER_PAGE}", "-f", f"page={page}"],
+            env=env,
+        )
+        items = json.loads(raw).get("items", [])
+        for item in items:
+            day = local_day(item["created_at"])
+            if day >= start.isoformat():
+                days[day] = days.get(day, 0) + 1
+        if len(items) < PER_PAGE:
+            break
+        pause(2)
+    return days
+
+
+def github_counts(host, login, start, end, source):
+    """source None: the calendar, or search when the calendar is empty for the whole range."""
+    env = gh_env(host, login)
+    if source == "search":
+        return login, github_search_counts(host, login, start, env), "search"
+    user, days = github_calendar(host, start, end, env)
+    if days or source == "calendar":
+        return user, days, "calendar"
+    return user, github_search_counts(host, user, start, env), "search"
+
+
+def splice(old, fresh, cut):
+    kept = {d: n for d, n in old.items() if d < cut}
+    kept.update({d: n for d, n in fresh.items() if d >= cut})
+    return kept
+
+
+def refresh(mode, config):
+    os.makedirs(cache_dir(), exist_ok=True)
+    with open(cache_file("refresh.lock"), "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("a refresh is already running", file=sys.stderr)
+            return 0
+        return refresh_locked(mode, config)
+
+
+def refresh_locked(mode, config):
+    cache = load()
+    forges = cache.setdefault("forges", {})
+    end = today()
+    start = window_start(end)
+    recent = end - dt.timedelta(days=LIGHT_DAYS - 1)
+    if mode == "light" and not cache.get("fetched_at"):
+        mode = "full"
+    cache["refresh_started"] = time.time()
+    cache["refresh_mode"] = mode
+    save(cache)
+
+    names = {g["name"] for g in config["gitlab"]}
+    for key in [k for k, e in forges.items() if e.get("kind") == "gitlab" and k not in names]:
+        del forges[key]
+    for g in config["gitlab"]:
+        entry = forges.setdefault(g["name"], {"kind": "gitlab", "host": g["host"], "days": {}})
+        if entry.get("host") != g["host"]:
+            entry.clear()
+            entry.update(kind="gitlab", host=g["host"], days={})
+        last = entry.get("synced_day")
+        seam = start
+        if last:
+            seam = max(seam, dt.date.fromisoformat(last) - dt.timedelta(days=OVERLAP_DAYS))
+        try:
+            user, fresh = gitlab_counts(g["host"], seam - dt.timedelta(days=2))
+            entry.update(
+                user=user,
+                days=splice(entry.get("days", {}), fresh, seam.isoformat()),
+                synced_day=end.isoformat(),
+                synced_at=time.time(),
+                error=None,
+            )
+        except Exception as exc:
+            entry["error"] = str(exc)[:200]
+        save(cache)
+
+    host = config["github"]["host"]
+    accounts = config["github"]["accounts"]
+    try:
+        logins = gh_accounts(host) if accounts == "all" else list(accounts)
+        cache.pop("gh_error", None)
+        keep = {"github:" + login for login in logins}
+        for key in [k for k, e in forges.items() if e.get("kind") == "github" and k not in keep]:
+            del forges[key]
+    except Exception as exc:
+        logins = []
+        cache["gh_error"] = str(exc)[:200]
+    for login in logins:
+        entry = forges.setdefault("github:" + login, {"kind": "github", "host": host, "days": {}})
+        light = mode == "light" and entry.get("synced_day")
+        try:
+            if light:
+                source = entry.get("source") or "calendar"
+                user, fresh, source = github_counts(host, login, recent, end, source)
+                days = splice(entry.get("days", {}), fresh, recent.isoformat())
+            else:
+                user, days, source = github_counts(host, login, start, end, None)
+            entry.update(
+                user=user,
+                days=days,
+                source=source,
+                synced_day=end.isoformat(),
+                synced_at=time.time(),
+                error=None,
+            )
+        except Exception as exc:
+            entry["error"] = str(exc)[:200]
+        save(cache)
+
+    first = start.isoformat()
+    for entry in forges.values():
+        entry["days"] = {d: n for d, n in entry.get("days", {}).items() if d >= first}
+    stamp = time.time()
+    cache["light_at"] = stamp
+    if mode == "full":
+        cache["fetched_at"] = stamp
+    cache.pop("refresh_started", None)
+    cache.pop("refresh_mode", None)
+    save(cache)
+    return 0
+
+
+def refreshing():
+    os.makedirs(cache_dir(), exist_ok=True)
+    try:
+        with open(cache_file("refresh.lock"), "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(lock, fcntl.LOCK_UN)
+        return False
+    except OSError:
+        return True
+
+
+def start_background(mode):
+    with open(cache_file("refresh.log"), "a") as log:
+        subprocess.Popen(
+            [sys.executable, "-I", os.path.abspath(__file__), "refresh", mode],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=log,
+            start_new_session=True,
+            cwd=cache_dir(),
+        )
+
+
+def label(key, entry):
+    if entry.get("kind") == "github":
+        mark = "~" if entry.get("source") == "search" else ""
+        return clean(mark + "gh " + (entry.get("user") or key.split(":", 1)[1]))
+    return clean(key)
+
+
+NICE = [1, 2, 3, 5]
+
+
+def nice_floor(x):
+    if x < 1:
+        return 1
+    power = 10 ** math.floor(math.log10(x))
+    return max(n * power for n in NICE if n * power <= x)
+
+
+def auto_scale(top):
+    """Lower bounds on a log scale from 1 to the busiest day, rounded down to 1-2-3-5 steps."""
+    if top <= 1:
+        return [1]
+    bounds = []
+    for k in range(AUTO_LEVELS):
+        b = nice_floor(top ** (k / AUTO_LEVELS))
+        if not bounds or b > bounds[-1]:
+            bounds.append(b)
+    return bounds
+
+
+def level(n, bounds):
+    return sum(1 for b in bounds if n >= b)
+
+
+def streaks(counts):
+    """counts: oldest first, ending today. The current streak runs to today, or to
+    yesterday while today has nothing yet."""
+    longest = run = 0
+    for n in counts:
+        run = run + 1 if n > 0 else 0
+        longest = max(longest, run)
+    i = len(counts) - 1
+    if i >= 0 and counts[i] == 0:
+        i -= 1
+    current = 0
+    while i >= 0 and counts[i] > 0:
+        current += 1
+        i -= 1
+    return current, longest
+
+
+def month_starts(end):
+    starts = []
+    y, m = end.year, end.month
+    for _ in range(12):
+        starts.append(dt.date(y, m, 1))
+        y, m = (y, m - 1) if m > 1 else (y - 1, 12)
+    return starts[::-1]
+
+
+def spark(values):
+    top = max(values) if values else 0
+    if top <= 0:
+        return "0" * len(values)
+    return "".join("0" if v <= 0 else str(max(1, min(8, -(-v * 8 // top)))) for v in values)
+
+
+def wants(cache, now, force):
+    """Which refresh to start, if any: full when the year is 4 h old, light when
+    today is 15 min old; `force` shortens the light gap to 2 min. A refresh that
+    started and never finished counts as one of its own kind."""
+    started = cache.get("refresh_started") or 0
+    full_at = cache.get("fetched_at") or 0
+    if cache.get("refresh_mode") == "full":
+        full_at = max(full_at, started)
+    light_at = max(cache.get("light_at") or 0, full_at, started)
+    if now - full_at >= STALE_S:
+        return "full"
+    if now - light_at >= (FORCE_GAP_S if force else LIGHT_S):
+        return "light"
+    return None
+
+
+def clean(text):
+    return (text or "").replace("\t", " ").replace("\n", " ")
+
+
+def render(cache, end, scale, refreshing_mode=None, busy=False):
+    first = window_start(end)
+    grid_start = first - dt.timedelta(days=first.weekday())
+    span = (end - grid_start).days + 1
+    week_start = end - dt.timedelta(days=end.weekday())
+    forges = cache.get("forges", {})
+    months = month_starts(end)
+    iso_end = end.isoformat()
+
+    merged = [0] * span
+    rows = []
+    for key in sorted(forges, key=lambda k: (forges[k].get("kind") != "gitlab", k)):
+        entry = forges[key]
+        total = week = 0
+        monthly = [0] * 12
+        for day, n in entry.get("days", {}).items():
+            d = dt.date.fromisoformat(day)
+            if first <= d <= end:
+                merged[(d - grid_start).days] += n
+                total += n
+                if d >= week_start:
+                    week += n
+                if d >= months[0]:
+                    monthly[(d.year - months[0].year) * 12 + d.month - months[0].month] += n
+        status = "error" if entry.get("error") else ("ok" if entry.get("synced_at") else "pending")
+        rows.append(
+            [
+                label(key, entry),
+                total,
+                week,
+                entry.get("days", {}).get(iso_end, 0),
+                status,
+                int((entry.get("synced_at") or 0) * 1000),
+                "1" if entry.get("source") == "search" else "0",
+                spark(monthly),
+                clean(entry.get("error"))[:80],
+            ]
+        )
+
+    lead = (first - grid_start).days
+    year = merged[lead:]
+    bounds = auto_scale(max(year, default=0)) if scale == "auto" else scale
+    cells = "".join("-" if i < lead else str(level(n, bounds)) for i, n in enumerate(merged))
+    labels = []
+    for w in range((span + 6) // 7):
+        monday = grid_start + dt.timedelta(days=7 * w)
+        for k in range(7):
+            d = monday + dt.timedelta(days=k)
+            if d.day == 1 and first <= d <= end:
+                labels.append(f"{w}:{d.strftime('%b')}")
+    current, longest = streaks(year)
+    peak = max(range(len(year)), key=lambda i: (year[i], i)) if year else 0
+    peak_day = first + dt.timedelta(days=peak)
+    last7 = [
+        f"{(end - dt.timedelta(days=k)).strftime('%a %d %b')}:{merged[span - 1 - k]}"
+        for k in range(6, -1, -1)
+    ]
+    busiest = peak_day.strftime("%a %d %b") if year and year[peak] else "—"
+    out = [
+        "v\t3",
+        f"fetched\t{int((cache.get('fetched_at') or 0) * 1000)}",
+        f"light\t{int((cache.get('light_at') or 0) * 1000)}",
+        f"refreshing\t{refreshing_mode or ('1' if busy else '')}",
+        f"start\t{grid_start.isoformat()}",
+        f"date\t{iso_end}",
+        f"cells\t{cells}",
+        f"scale\t{','.join(str(b) for b in bounds)}",
+        f"months\t{','.join(labels)}",
+        f"total\t{sum(merged)}",
+        f"week\t{sum(merged[(week_start - grid_start).days :])}",
+        f"day\t{merged[-1]}",
+        f"streak\t{current}\t{longest}",
+        f"busiest\t{busiest}\t{year[peak] if year else 0}",
+        f"last7\t{','.join(last7)}",
+    ]
+    if cache.get("gh_error"):
+        out.append(f"warn\tgh: {clean(cache['gh_error'])[:80]}")
+    out += ["forge\t" + "\t".join(str(x) for x in r) for r in rows]
+    return "\n".join(out)
+
+
+def show(force, config):
+    cache = load()
+    busy = refreshing()
+    mode = cache.get("refresh_mode") if busy else None
+    if not busy:
+        mode = wants(cache, time.time(), force)
+        if mode:
+            start_background(mode)
+            busy = True
+    print(render(cache, today(), config["scale"], mode, busy))
+    return 0
+
+
+def days(dates):
+    forges = load().get("forges", {})
+    for day in dates:
+        parts = [f"{label(k, e)}={e.get('days', {}).get(day, 0)}" for k, e in sorted(forges.items())]
+        print(day, " ".join(parts))
+    return 0
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else "show"
+    if cmd == "days":
+        return days(argv[2:])
+    if cmd not in ("show", "refresh"):
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        config = load_config()
+    except ConfigError as exc:
+        print(f"config: {exc}", file=sys.stderr)
+        return 1
+    if cmd == "show":
+        return show("--refresh" in argv, config)
+    mode = argv[2] if len(argv) > 2 and argv[2] in ("full", "light") else "full"
+    return refresh(mode, config)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

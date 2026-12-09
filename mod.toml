@@ -1,0 +1,14 @@
+name = "contributions"
+description = "Your contributions across GitHub and GitLab: today, this week and a 12-month daily heatmap, in a thurbox column"
+version = "v0.1.0"
+requires_thurbox = ">=3.42.6"
+pane = { source = "plugins/85_contributions.lua", path = "mods/85_contributions.lua" }
+
+[agent]
+recipe = "RECIPE.md"
+provides = []
+accepts = []
+
+[gallery]
+platforms = ["Linux", "macOS"]
+notes = "Keys: F7 or the Contrib pill shows or hides the column; r in it refreshes today's counts. Declares the run capability (python3 3.11+, gh, glab). Needs a layout column (see the README), a config file for GitLab instances, and thurbox 3.42.6 or later."

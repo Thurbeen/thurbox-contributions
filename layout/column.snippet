@@ -1,0 +1,5 @@
+local contrib_slots = ctx.slots
+local contrib_fills = type(contrib_slots) ~= "table" or contrib_slots.contrib == true
+if panels.shown("contrib") and contrib_fills then
+  columns[#columns + 1] = { slot = "contrib", pct = 34, min = 30, max = 59 }
+end

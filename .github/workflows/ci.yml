@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  THURBOX_TAG: v3.42.7
+  RUFF_VERSION: 0.17.6
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: Thurbeen/thurbox
+          ref: ${{ env.THURBOX_TAG }}
+          path: .thurbox
+          sparse-checkout: thurbox.yml
+          sparse-checkout-cone-mode: false
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: selene@0.31.0,stylua@2.5.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: The sandbox contract matches the pinned tag
+        run: diff -u .thurbox/thurbox.yml thurbox.yml
+      - run: tests/no-media.sh
+      - run: selene .
+      - run: stylua --check .
+      - run: uvx "ruff@${RUFF_VERSION}" check .
+      - run: uvx "ruff@${RUFF_VERSION}" format --check .
+
+  test:
+    name: Unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: tests/run.sh
+
+  e2e:
+    name: End to end
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install tmux
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq tmux
+      - name: Fetch thurbox, fleet and runtime-mux
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP/bin"
+          archive="thurbox-${THURBOX_TAG}-x86_64-unknown-linux-musl.tar.gz"
+          base="https://github.com/Thurbeen/thurbox/releases/download/${THURBOX_TAG}"
+          curl -sSfL -o "$archive" "$base/$archive"
+          curl -sSfL -o sums.txt "$base/thurbox-${THURBOX_TAG#v}-sha256sums.txt"
+          grep "  $archive\$" sums.txt | sha256sum -c -
+          tar xzf "$archive" thurbox thurbox-cli fleet runtime-mux
+          ./fleet --version
+      - name: The pane at 40, 60 and 80 columns in a real thurbox
+        run: THURBOX_BIN="$RUNNER_TEMP/bin" FLEET_BIN="$RUNNER_TEMP/bin" tests/e2e/render.sh

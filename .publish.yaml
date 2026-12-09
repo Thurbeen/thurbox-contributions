@@ -1,0 +1,34 @@
+version: 1
+
+forge: github
+base: main
+
+review:
+  rules:
+    - AGENTS.md
+    - README.md
+
+gate:
+  - name: lint
+    run:
+      - tests/no-media.sh
+      - selene .
+      - stylua --check .
+      - uvx ruff@0.17.6 check .
+      - uvx ruff@0.17.6 format --check .
+    fix: stylua . && uvx ruff@0.17.6 format .
+  - name: unit
+    run:
+      - tests/run.sh
+  - name: e2e
+    run:
+      - tests/e2e/render.sh
+    instructions: >-
+      Needs tmux, python3 3.11 or later, git, and `thurbox`, `thurbox-cli`,
+      `fleet` and `runtime-mux` on PATH (or THURBOX_BIN / FLEET_BIN naming
+      their directories) at the version CI pins in .github/workflows/ci.yml.
+      It runs under a throwaway HOME with a fake gh and glab.
+
+ci:
+  required: true
+  timeout: 15m

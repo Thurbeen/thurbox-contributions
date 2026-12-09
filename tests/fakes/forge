@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""A fake gh and glab: answers from the JSON files in $FAKE_FORGE and logs every call."""
+
+import json
+import os
+import sys
+import urllib.parse
+
+ROOT = os.environ["FAKE_FORGE"]
+
+
+def read(*parts):
+    path = os.path.join(ROOT, *parts)
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        return json.load(f)
+
+
+def fail(message):
+    print(message, file=sys.stderr)
+    sys.exit(1)
+
+
+def flags(args):
+    out, rest = {}, []
+    i = 0
+    while i < len(args):
+        if args[i] in ("-f", "--hostname", "--user", "-X") and i + 1 < len(args):
+            key = args[i] if args[i] != "-f" else "-f:" + args[i + 1].split("=", 1)[0]
+            out[key] = args[i + 1] if args[i] != "-f" else args[i + 1].split("=", 1)[1]
+            i += 2
+        else:
+            rest.append(args[i])
+            i += 1
+    return out, rest
+
+
+def page(items, per_page, number):
+    return items[(number - 1) * per_page : number * per_page]
+
+
+def gh(args):
+    opts, rest = flags(args)
+    host = opts.get("--hostname", "github.com")
+    state = read("gh", "state.json") or {}
+    if rest[:2] == ["auth", "status"]:
+        logins = state.get("accounts", [])
+        if not logins:
+            fail(f"You are not logged into any accounts on {host}")
+        for login in logins:
+            if login in state.get("failed", []):
+                print(f"  X Failed to log in to {host} account {login} (keyring)")
+            else:
+                print(f"  ✓ Logged in to {host} account {login} (keyring)")
+        if state.get("failed"):
+            sys.exit(1)
+        return
+    if rest[:2] == ["auth", "token"]:
+        print("fake-token-" + opts["--user"])
+        return
+    login = os.environ.get("GH_TOKEN", "").removeprefix("fake-token-")
+    if login in state.get("broken", []):
+        fail("HTTP 502: Bad Gateway")
+    if rest[:2] == ["api", "graphql"]:
+        first, last = opts["-f:from"][:10], opts["-f:to"][:10]
+        days = (read("gh", f"calendar-{login}.json") or {}).get("days", {})
+        week = [{"date": d, "contributionCount": n} for d, n in sorted(days.items()) if first <= d <= last]
+        print(
+            json.dumps(
+                {
+                    "data": {
+                        "viewer": {
+                            "login": login,
+                            "contributionsCollection": {
+                                "contributionCalendar": {"weeks": [{"contributionDays": week}]}
+                            },
+                        }
+                    }
+                }
+            )
+        )
+        return
+    if rest[:2] == ["api", "search/issues"]:
+        items = read("gh", f"search-{login}.json") or []
+        since = opts["-f:q"].split("created:>=", 1)[1]
+        items = [i for i in items if i["created_at"][:10] >= since]
+        print(json.dumps({"items": page(items, int(opts["-f:per_page"]), int(opts["-f:page"]))}))
+        return
+    fail("fake gh: unknown call " + " ".join(args))
+
+
+def glab(args):
+    opts, rest = flags(args)
+    host = opts["--hostname"]
+    if not os.path.isdir(os.path.join(ROOT, "glab", host)):
+        fail(f"glab: {host}: not logged in")
+    path = rest[1]
+    if path == "user":
+        print(json.dumps(read("glab", host, "user.json")))
+        return
+    url = urllib.parse.urlparse(path)
+    query = dict(urllib.parse.parse_qsl(url.query))
+    events = [e for e in read("glab", host, "events.json") or [] if e["created_at"][:10] > query["after"]]
+    print(json.dumps(page(events, int(query["per_page"]), int(query["page"]))))
+
+
+def main():
+    tool = os.path.basename(sys.argv[0])
+    with open(os.path.join(ROOT, "calls.log"), "a") as log:
+        log.write(tool + " " + " ".join(sys.argv[1:]) + "\n")
+    (gh if tool == "gh" else glab)(sys.argv[1:])
+
+
+if __name__ == "__main__":
+    main()
