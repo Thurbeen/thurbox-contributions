@@ -16,8 +16,8 @@ host = "github.com"
 # accounts = ["octocat"]. An empty list turns GitHub off.
 accounts = "all"
 
-# One table per GitLab instance glab is logged into. `name` is the label in the
-# pane and defaults to the host.
+# One table per GitLab instance glab is logged into. `name` labels it in error
+# lines and defaults to the host.
 # [[gitlab]]
 # name = "work"
 # host = "gitlab.example.com"

@@ -101,12 +101,9 @@ local function palette(levels)
   local accent = theme.accent
   local p = {
     muted = { fg = theme.muted },
-    text = { fg = theme.text },
-    label = { fg = theme.secondary },
     strong = { fg = theme.text, bold = true },
     today = { fg = theme.accent_bright or theme.accent, bold = true },
     bad = { fg = theme.bad },
-    rule = { fg = theme.border },
     accent = { fg = accent },
     levels = { [0] = { fg = theme.muted } },
   }
@@ -410,7 +407,7 @@ local function body(ctx, now)
   local sections = {
     { lines = header_lines(d, width, p), keep = true },
     { lines = { "" }, rank = 2 },
-    { lines = shift(grid), keep = true },
+    { lines = shift(grid), rank = 3 },
     {
       lines = weeks > 0 and shift(legend_lines(d, width - (indent and #indent or 0), p)) or {},
       rank = 1,

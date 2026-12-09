@@ -27,8 +27,8 @@ end-to-end test and `scale = [1, 10, 50, 100, 200, 500]`.
 
 ## What it shows
 
-- **Today, Week, 12 months**: the counts of every forge added up, on one line.
-  The week starts on Monday.
+- **Today, Week, 12 months**: the counts of every forge added up, on one line,
+  or one line each in a narrow pane. The week starts on Monday.
 - **The heatmap**: one cell per day for the last 12 months, Monday at the top,
   today drawn in reverse. Each level has its own glyph (`·` for none, then
   bars that grow to `█`) and its own tint of the theme's accent, so it reads
@@ -40,14 +40,14 @@ end-to-end test and `scale = [1, 10, 50, 100, 200, 500]`.
 
 A forge whose last fetch failed gets a `!` line with the error; it keeps its
 previous counts. When the pane is short, the legend goes first, then the blank
-line; the totals and the heatmap stay.
+line, then the heatmap; the totals and the status line stay.
 
 What counts:
 
 | Forge | Source | Counted |
 | --- | --- | --- |
 | GitHub | `contributionsCollection.contributionCalendar` through `gh api graphql` | What GitHub's own profile counts: commits, pull requests, issues, reviews |
-| GitHub, estimate | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened |
+| GitHub, estimate | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened. The pane does not mark it; `bin/contributions show` prints the account as `~gh <login>` |
 | GitLab | `users/<id>/events` through `glab api`, paged | Pushes, comments, and merge requests, issues and work items opened, closed, merged or approved |
 
 Days are your local days: GitLab timestamps are converted to the machine's
@@ -118,8 +118,8 @@ host = "github.com"
 # accounts = ["octocat"]. An empty list turns GitHub off.
 accounts = "all"
 
-# One table per GitLab instance glab is logged into. `name` is the label in the
-# pane and defaults to the host.
+# One table per GitLab instance glab is logged into. `name` labels it in error
+# lines and defaults to the host.
 # [[gitlab]]
 # name = "work"
 # host = "gitlab.example.com"
