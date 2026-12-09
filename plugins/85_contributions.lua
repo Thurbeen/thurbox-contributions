@@ -14,6 +14,11 @@ local GRID_LEAD = 3
 local held = { seen = {}, errors = {} }
 local memo = {}
 
+local function view()
+  local v = state.view or (held.data and held.data.view)
+  return v == "simple" and "simple" or "detailed"
+end
+
 local function quote(s)
   return "'" .. s:gsub("'", "'\\''") .. "'"
 end
@@ -43,13 +48,18 @@ local function parse(out)
   if not out or not out:match("^v\t3\n") then
     return nil
   end
-  local d = { forges = {}, months = {} }
+  local d = { forges = {}, months = {}, last7 = {} }
   for line in out:gmatch("[^\n]+") do
     local f = split(line)
     local k = f[1]
     if k == "forge" then
       d.forges[#d.forges + 1] = {
         label = f[2],
+        total = tonumber(f[3]) or 0,
+        week = tonumber(f[4]) or 0,
+        day = tonumber(f[5]) or 0,
+        approx = f[8] == "1",
+        spark = f[9] or "",
         error = (f[10] or "") ~= "" and f[10] or nil,
       }
     elseif k == "months" then
@@ -61,6 +71,14 @@ local function parse(out)
       for n in (f[2] or ""):gmatch("%d+") do
         d.scale[#d.scale + 1] = tonumber(n)
       end
+    elseif k == "last7" then
+      for name, n in (f[2] or ""):gmatch("([^,:]+):(%d+)") do
+        d.last7[#d.last7 + 1] = { name = name, n = tonumber(n) }
+      end
+    elseif k == "streak" then
+      d.streak, d.longest = tonumber(f[2]) or 0, tonumber(f[3]) or 0
+    elseif k == "busiest" then
+      d.busiest_day, d.busiest = f[2], tonumber(f[3]) or 0
     elseif k == "warn" then
       d.warn = f[2]
     else
@@ -101,7 +119,10 @@ local function palette(levels)
   local accent = theme.accent
   local p = {
     muted = { fg = theme.muted },
+    text = { fg = theme.text },
+    label = { fg = theme.secondary },
     strong = { fg = theme.text, bold = true },
+    rule = { fg = theme.border },
     today = { fg = theme.accent_bright or theme.accent, bold = true },
     bad = { fg = theme.bad },
     accent = { fg = accent },
@@ -173,11 +194,11 @@ local function width_of(spans)
   return used
 end
 
-local function header_lines(d, width, p)
+local function header_lines(d, width, p, year_label)
   local parts = {
     { label = "Today", value = grouped(d.day), style = p.today },
     { label = "Week", value = grouped(d.week), style = p.strong },
-    { label = "12 months", value = grouped(d.total), style = p.strong },
+    { label = year_label, value = grouped(d.total), style = p.strong },
   }
   local need = 0
   for _, part in ipairs(parts) do
@@ -321,6 +342,131 @@ local function legend_lines(d, width, p)
   return lines
 end
 
+local function highlight_lines(d, width, p)
+  local a = {
+    { text = " Streak ", style = p.muted },
+    { text = d.streak == 1 and "1 day" or (d.streak .. " days"), style = p.strong },
+    { text = " · best " .. d.longest, style = p.muted },
+  }
+  local b = {
+    { text = " Busiest ", style = p.muted },
+    { text = d.busiest_day or "—", style = p.text },
+    { text = " · " .. grouped(d.busiest or 0), style = p.strong },
+  }
+  local wa, wb = width_of(a), width_of(b)
+  if wa + wb + 2 <= width then
+    a[#a + 1] = { text = string.rep(" ", width - wa - wb) }
+    for _, s in ipairs(b) do
+      a[#a + 1] = s
+    end
+    return { a }
+  end
+  return { a, b }
+end
+
+local function spark_text(digits)
+  local out = {}
+  for i = 1, #digits do
+    local v = tonumber(digits:sub(i, i)) or 0
+    out[#out + 1] = v == 0 and " " or BARS[v]
+  end
+  return table.concat(out)
+end
+
+local function table_lines(d, width, p)
+  local cols = { 5, 6, 7 }
+  local numbers = cols[1] + cols[2] + cols[3] + 2
+  local show_spark = width >= 58
+  local spark_w = show_spark and 14 or 0
+  local label_w = math.max(6, width - 2 - numbers - spark_w)
+  local function row(label, label_style, values, value_styles, spark)
+    local spans = {
+      {
+        text = " " .. text.pad(text.truncate(label, label_w, { side = "middle" }), label_w),
+        style = label_style,
+      },
+    }
+    for i, v in ipairs(values) do
+      spans[#spans + 1] = { text = " " }
+      spans[#spans + 1] = { text = text.pad(v, cols[i], "right"), style = value_styles[i] }
+    end
+    if show_spark and spark then
+      spans[#spans + 1] = { text = "  " }
+      spans[#spans + 1] = spark
+    end
+    return spans
+  end
+  local lines = {}
+  lines[#lines + 1] = row(
+    "Forge",
+    p.muted,
+    { "Today", "Week", "12 mo" },
+    { p.muted, p.muted, p.muted },
+    { text = "12-mo trend", style = p.muted }
+  )
+  local approx = false
+  for _, f in ipairs(d.forges) do
+    local label = f.error and ("! " .. f.label) or f.label
+    approx = approx or f.approx
+    lines[#lines + 1] = row(
+      label,
+      f.error and p.bad or p.label,
+      {
+        f.day > 0 and grouped(f.day) or "·",
+        f.week > 0 and grouped(f.week) or "·",
+        grouped(f.total),
+      },
+      { f.day > 0 and p.today or p.muted, f.week > 0 and p.text or p.muted, p.text },
+      { text = spark_text(f.spark), style = p.accent }
+    )
+  end
+  lines[#lines + 1] =
+    { { text = " " .. string.rep("─", math.max(0, width - 2)), style = p.rule } }
+  lines[#lines + 1] = row(
+    "All forges",
+    p.strong,
+    { grouped(d.day), grouped(d.week), grouped(d.total) },
+    { p.today, p.strong, p.strong },
+    nil
+  )
+  if approx then
+    lines[#lines + 1] = {
+      { text = " ~ estimate: opened PRs/issues only", style = { fg = theme.muted, italic = true } },
+    }
+  end
+  return lines
+end
+
+local function last7_lines(d, width, p)
+  if #d.last7 == 0 then
+    return {}
+  end
+  local top = 0
+  for _, e in ipairs(d.last7) do
+    top = math.max(top, e.n)
+  end
+  local name_w, num_w = 11, 6
+  local bar_w = math.max(4, width - 2 - name_w - num_w)
+  local lines = { { { text = " Last 7 days", style = p.muted } } }
+  for i, e in ipairs(d.last7) do
+    local is_today = i == #d.last7
+    local len = top > 0 and math.floor(e.n / top * bar_w + 0.5) or 0
+    if e.n > 0 and len == 0 then
+      len = 1
+    end
+    lines[#lines + 1] = {
+      {
+        text = " " .. text.pad(is_today and "Today" or e.name, name_w),
+        style = is_today and p.today or p.muted,
+      },
+      { text = string.rep("■", len), style = is_today and p.today or p.accent },
+      { text = string.rep(" ", bar_w - len) },
+      { text = text.pad(grouped(e.n), num_w, "right"), style = is_today and p.today or p.text },
+    }
+  end
+  return lines
+end
+
 local function status_line(d, ctx, now, weeks, total_weeks, width, p)
   local parts
   if d.refreshing then
@@ -404,16 +550,34 @@ local function body(ctx, now)
   if held.error then
     errors[#errors + 1] = { { text = " ! " .. held.error, style = p.bad } }
   end
-  local sections = {
-    { lines = header_lines(d, width, p), keep = true },
-    { lines = { "" }, rank = 2 },
-    { lines = shift(grid), rank = 3 },
-    {
-      lines = weeks > 0 and shift(legend_lines(d, width - (indent and #indent or 0), p)) or {},
-      rank = 1,
-    },
-    { lines = errors, keep = true },
-  }
+  local legend = weeks > 0 and shift(legend_lines(d, width - (indent and #indent or 0), p)) or {}
+  local sections
+  if view() == "simple" then
+    sections = {
+      { lines = header_lines(d, width, p, "12 months"), keep = true },
+      { lines = { "" }, rank = 2 },
+      { lines = shift(grid), rank = 3 },
+      { lines = legend, rank = 1 },
+      { lines = errors, keep = true },
+    }
+  else
+    local recent = last7_lines(d, width, p)
+    if #recent > 0 then
+      table.insert(recent, 1, "")
+    end
+    sections = {
+      { lines = header_lines(d, width, p, "12 mo"), keep = true },
+      { lines = { "" }, rank = 3 },
+      { lines = shift(grid), rank = 5 },
+      { lines = legend, rank = 2 },
+      { lines = { "" }, rank = 3 },
+      { lines = highlight_lines(d, width, p), rank = 4 },
+      { lines = { "" }, rank = 3 },
+      { lines = table_lines(d, width, p), rank = 6 },
+      { lines = errors, keep = true },
+      { lines = recent, rank = 1 },
+    }
+  end
   local function total()
     local n = 1
     for _, s in ipairs(sections) do
@@ -468,6 +632,7 @@ local function render(ctx)
     tostring(thurbox.theme),
     tostring(animating and math.floor((ctx.elapsed or 0) * 8) or 0),
     tostring(run ~= nil),
+    view(),
   }, "|")
   if memo.key == key and memo.tree then
     return memo.tree
@@ -486,6 +651,9 @@ local function render(ctx)
 end
 
 local ACTIONS = {
+  ["contributions.view"] = function()
+    state.view = view() == "detailed" and "simple" or "detailed"
+  end,
   ["contributions.refresh"] = function()
     state.force = true
     command(
@@ -512,10 +680,12 @@ return {
       group = "Panels",
     },
     { key = "r", action = "contributions.refresh", desc = "refresh today's contributions now" },
+    { key = "v", action = "contributions.view", desc = "switch the detailed and simple views" },
   },
   commands = {
     { action = OPEN, desc = "Contributions: show or hide" },
     { action = "contributions.refresh", desc = "Contributions: refresh today's counts now" },
+    { action = "contributions.view", desc = "Contributions: switch the detailed and simple views" },
   },
   render = render,
   on_action = function(action)
@@ -536,8 +706,13 @@ return {
     if key.ctrl or key.alt or key.cmd then
       return false
     end
-    if (key.char or key.key) == "r" then
+    local k = key.char or key.key
+    if k == "r" then
       ACTIONS["contributions.refresh"]()
+      return true
+    end
+    if k == "v" then
+      ACTIONS["contributions.view"]()
       return true
     end
     return false

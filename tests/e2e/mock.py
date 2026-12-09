@@ -49,7 +49,8 @@ write(events, "glab", "gitlab.example.com", "events.json")
 os.makedirs(os.path.dirname(config), exist_ok=True)
 with open(config, "w") as f:
     f.write(
-        "scale = [1, 10, 50, 100, 200, 500]\n\n"
+        "scale = [1, 10, 50, 100, 200, 500]\n"
+        f'view = "{os.environ.get("VIEW", "detailed")}"\n\n'
         '[github]\naccounts = "all"\n\n'
         '[[gitlab]]\nname = "work"\nhost = "gitlab.example.com"\n'
     )

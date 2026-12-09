@@ -235,6 +235,7 @@ class Merge(Forge):
         self.assertEqual(out["week"], "526")
         self.assertEqual(out["total"], "538")
         self.assertEqual(out["scale"], "1,10,500")
+        self.assertEqual(out["view"], "detailed")
         self.assertEqual(out["streak"], "3\t3")
         self.assertEqual(out["busiest"], "Mon 09 Mar\t521")
         self.assertTrue(out["cells"].endswith("0131"))
@@ -268,13 +269,25 @@ class Config(unittest.TestCase):
     def test_the_example_parses(self):
         cfg = self.c.load_config(os.path.join(ROOT, "config.example.toml"))
         self.assertEqual(
-            cfg, {"github": {"host": "github.com", "accounts": "all"}, "gitlab": [], "scale": "auto"}
+            cfg,
+            {
+                "view": "detailed",
+                "github": {"host": "github.com", "accounts": "all"},
+                "gitlab": [],
+                "scale": "auto",
+            },
         )
 
     def test_no_file_means_every_gh_account_and_no_gitlab(self):
         cfg = self.c.load_config(os.path.join(tempfile.gettempdir(), "no-such-contributions.toml"))
         self.assertEqual(cfg["github"]["accounts"], "all")
         self.assertEqual(cfg["gitlab"], [])
+
+    def test_view_is_detailed_or_simple(self):
+        self.assertEqual(self.c.parse_config({})["view"], "detailed")
+        self.assertEqual(self.c.parse_config({"view": "simple"})["view"], "simple")
+        with self.assertRaises(self.c.ConfigError):
+            self.c.parse_config({"view": "compact"})
 
     def test_gitlab_names_default_to_the_host_and_must_be_unique(self):
         cfg = self.c.parse_config({"gitlab": [{"host": HOST}]})

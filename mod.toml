@@ -1,6 +1,6 @@
 name = "contributions"
 description = "Your contributions across GitHub and GitLab: today, this week and a 12-month daily heatmap, in a thurbox column"
-version = "v0.1.0"
+version = "v0.2.0"
 requires_thurbox = ">=3.42.6"
 pane = { source = "plugins/85_contributions.lua", path = "mods/85_contributions.lua" }
 
@@ -10,7 +10,7 @@ provides = []
 accepts = []
 
 [gallery]
-media = "https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/demo.gif"
-media_alt = "Contributions in the Doom theme: a column right of the agent pane with one line of totals (today, week, 12 months), a daily heatmap of the year whose levels each have their own bar glyph, the legend with each level's range, and the status line; then the same pane at 40 and at 80 columns"
+media = "https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/demo.gif"
+media_alt = "Contributions in the Doom theme: the detailed view with totals, a daily heatmap whose levels each have their own bar glyph, the legend with each level's range, streaks, a row per forge and the last 7 days; v switches to the simple view with only the totals, heatmap and legend; then the detailed view at 40 and at 80 columns"
 platforms = ["Linux", "macOS"]
-notes = "Keys: F7 or the Contrib pill shows or hides the column; r in it refreshes today's counts. Declares the run capability (python3 3.11+, gh, glab). Needs a layout column (see the README), a config file for GitLab instances, and thurbox 3.42.6 or later."
+notes = "Keys: F7 or the Contrib pill shows or hides the column; in it, v switches the detailed and simple views and r refreshes today's counts. Declares the run capability (python3 3.11+, gh, glab). Needs a layout column (see the README), a config file for GitLab instances, and thurbox 3.42.6 or later."
