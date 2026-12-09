@@ -4,6 +4,8 @@ Your contributions across GitHub and GitLab in a thurbox column: today, this
 week and the last 12 months, a daily heatmap, streaks, and a row per forge
 and account.
 
+![Contributions: a column right of the agent pane, with totals, a daily heatmap with a glyph per level, the scale, streaks, a row per forge and the last 7 days](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/after.png)
+
 ```text
 ┏ ▸ Contributions ━━━━━━━━━━━━━━━━━━━━━┓
 ┃ Today 17  ·  Week 155  ·  12 mo 5,651┃
@@ -43,7 +45,7 @@ and account.
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
-The capture above is the pane at 40 columns, with invented data from the
+The picture shows the pane in the Doom theme. The text capture is the pane at 40 columns, with invented data from the
 end-to-end test and `scale = [1, 10, 50, 100, 200, 500]`.
 
 ## What it shows
@@ -201,6 +203,17 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 | `demo/record.sh` | Records the release pictures and `demo.gif` with the Doom theme |
 
 `prek install` runs the lint and unit checks before each commit.
+
+### Pictures
+
+| Before | After |
+| --- | --- |
+| ![thurbox without the column: no Contrib pill](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/before.png) | ![The column at its default width](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/after.png) |
+| | ![The column at 40 columns: the most recent weeks and the scale on two lines](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/narrow.png) |
+| | ![The column at 80 columns: the whole year, centred](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/wide.png) |
+
+They are release assets, recorded by `demo/record.sh` from the end-to-end
+fixtures. Nothing in them is real data.
 
 ## Licence
 

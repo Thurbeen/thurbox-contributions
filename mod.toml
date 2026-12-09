@@ -10,5 +10,7 @@ provides = []
 accepts = []
 
 [gallery]
+media = "https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/demo.gif"
+media_alt = "Contributions: a column right of the agent pane in the Doom theme, with today, week and 12-month totals, a daily heatmap whose levels each have their own bar glyph, the scale with its ranges, streaks, a row per forge and the last 7 days; then the same pane at 40 and at 80 columns"
 platforms = ["Linux", "macOS"]
 notes = "Keys: F7 or the Contrib pill shows or hides the column; r in it refreshes today's counts. Declares the run capability (python3 3.11+, gh, glab). Needs a layout column (see the README), a config file for GitLab instances, and thurbox 3.42.6 or later."
