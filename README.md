@@ -1,36 +1,54 @@
 # thurbox-contributions
 
 Your contributions across GitHub and GitLab in a thurbox column: today, this
-week and the last 12 months, and a daily heatmap of the year.
+week and the last 12 months, a daily heatmap of the year, and in the detailed
+view streaks, a row per forge and the last 7 days. `v` switches to a simple
+view with only the totals and the heatmap.
 
-![Contributions in the Doom theme: one line of totals, the daily heatmap with a glyph per level, the legend with its ranges and the status line; then the pane at 40 and at 80 columns](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/demo.gif)
+![Contributions in the Doom theme: the detailed view with totals, the daily heatmap with a glyph per level, the legend with its ranges, streaks, a row per forge and the last 7 days; then v switches to the simple view; then the detailed view at 40 and at 80 columns](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/demo.gif)
 
 The demo uses invented data from the end-to-end test and
 `scale = [1, 10, 50, 100, 200, 500]`.
 
 ## What it shows
 
-- **Today, Week, 12 months**: the counts of every forge added up, on one line,
-  or one line each in a narrow pane. The week starts on Monday.
+Two views of the same numbers. The pane opens in the one `view` names in the
+config, `detailed` by default, and `v` switches between them.
+
+The **detailed** view, from the top:
+
+- **Today, Week, 12 mo**: the counts of every forge added up, on one line, or
+  one line each in a narrow pane. The week starts on Monday.
 - **The heatmap**: one cell per day for the last 12 months, Monday at the top,
   today drawn in reverse. Each level has its own glyph (`·` for none, then
   bars that grow to `█`) and its own tint of the theme's accent, so it reads
   without colour too. A narrow pane shows the most recent weeks and says how
   many.
 - **The legend**: each glyph with the range of daily counts it stands for.
+- **Streak and busiest day**: the current run of days with at least one
+  contribution, the longest one, and the busiest day.
+- **One row per forge**: each GitLab instance and GitHub account, with today,
+  week, 12 months, and a 12-month trend when the pane is 58 columns or wider.
+  `~` marks an account whose counts are an estimate (below).
+- **Last 7 days**, as bars.
 - **The status line**: when the counts were last updated, or a spinner while
   a refresh runs.
 
+The **simple** view keeps the totals (as `12 months`), the heatmap, the legend
+and the status line.
+
 A forge whose last fetch failed gets a `!` line with the error; it keeps its
-previous counts. When the pane is short, the legend goes first, then the blank
-line, then the heatmap; the totals and the status line stay.
+previous counts. When the pane is short, sections drop: in the detailed view
+the last 7 days first, then the legend, the blank lines, the streak line, the
+heatmap and the forge table; in the simple view the legend, the blank line,
+then the heatmap. The totals and the status line always stay.
 
 What counts:
 
 | Forge | Source | Counted |
 | --- | --- | --- |
 | GitHub | `contributionsCollection.contributionCalendar` through `gh api graphql` | What GitHub's own profile counts: commits, pull requests, issues, reviews |
-| GitHub, estimate | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened. The pane does not mark it; `bin/contributions show` prints the account as `~gh <login>` |
+| GitHub, `~` | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened. The detailed view marks the account `~` and adds a note; the simple view does not mark it |
 | GitLab | `users/<id>/events` through `glab api`, paged | Pushes, comments, and merge requests, issues and work items opened, closed, merged or approved |
 
 Days are your local days: GitLab timestamps are converted to the machine's
@@ -94,6 +112,11 @@ cp <interface dir>/thurbox-contributions/config.example.toml ~/.config/thurbox-c
 # 100-199, 200-499 and 500+.
 scale = "auto"
 
+# The view the pane opens with: "detailed" (totals, heatmap, legend, streaks,
+# a row per forge and the last 7 days) or "simple" (totals, heatmap and
+# legend). `v` in the pane switches between them.
+view = "detailed"
+
 [github]
 # The GitHub host gh is logged into.
 host = "github.com"
@@ -117,9 +140,11 @@ A config error shows as a `!` line in the pane.
 | --- | --- |
 | `F7`, or the **Contrib** pill | Show or hide the column, and focus it |
 | `r`, in the column | Refresh today's counts now |
+| `v`, in the column | Switch between the detailed and simple views, until thurbox restarts |
 
-Both are in the command palette (`Ctrl+P`) as **Contributions: show or hide**
-and **Contributions: refresh today's counts now**.
+All three are in the command palette (`Ctrl+P`): **Contributions: show or
+hide**, **Contributions: refresh today's counts now** and **Contributions:
+switch the detailed and simple views**.
 
 ## Refresh and cache
 
@@ -152,7 +177,7 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 | Command | Proves |
 | --- | --- |
 | `tests/run.sh` | Config, GitLab and search paging, local-day bucketing, merging refreshes, the colour scale, against recorded fixtures and a fake `gh`/`glab` |
-| `tests/e2e/render.sh` | The pane in a real thurbox at 40, 60 and 80 columns, under a throwaway HOME |
+| `tests/e2e/render.sh` | Both views and the `v` switch in a real thurbox at 40, 60 and 80 columns, under a throwaway HOME |
 | `selene . && stylua --check .` | The Lua is sound and stays in the mod sandbox |
 | `uvx ruff@0.17.6 check . && uvx ruff@0.17.6 format --check .` | The Python is clean |
 | `tests/no-media.sh` | No picture or recording is committed: they ship as release assets |
@@ -164,9 +189,10 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 
 | Before | After |
 | --- | --- |
-| ![thurbox without the column: no Contrib pill](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/before.png) | ![The column at its default width](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/after.png) |
-| | ![The column at 40 columns: the most recent weeks and the legend on two lines](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/narrow.png) |
-| | ![The column at 80 columns: the whole year, centred](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.1.0/wide.png) |
+| ![thurbox without the column: no Contrib pill](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/before.png) | ![The detailed view at its default width](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/after.png) |
+| | ![The simple view, after v](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/simple.png) |
+| | ![The detailed view at 40 columns: the most recent weeks and the legend on two lines](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/narrow.png) |
+| | ![The detailed view at 80 columns: the whole year, centred, with the 12-month trend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/wide.png) |
 
 They are release assets, recorded by `demo/record.sh` from the end-to-end
 fixtures. Nothing in them is real data.

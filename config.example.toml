@@ -9,6 +9,11 @@
 # 100-199, 200-499 and 500+.
 scale = "auto"
 
+# The view the pane opens with: "detailed" (totals, heatmap, legend, streaks,
+# a row per forge and the last 7 days) or "simple" (totals, heatmap and
+# legend). `v` in the pane switches between them.
+view = "detailed"
+
 [github]
 # The GitHub host gh is logged into.
 host = "github.com"

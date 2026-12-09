@@ -98,7 +98,11 @@ def parse_config(raw):
             raise ConfigError(f"gitlab name {name!r} is invalid or used twice")
         seen.add(name)
         gitlab.append({"name": name, "host": g["host"]})
+    view = raw.get("view", "detailed")
+    if view not in ("detailed", "simple"):
+        raise ConfigError('view must be "detailed" or "simple"')
     return {
+        "view": view,
         "github": {"host": github.get("host", "github.com"), "accounts": accounts},
         "gitlab": gitlab,
         "scale": parse_scale(raw.get("scale", "auto")),
@@ -470,7 +474,7 @@ def clean(text):
     return (text or "").replace("\t", " ").replace("\n", " ")
 
 
-def render(cache, end, scale, refreshing_mode=None, busy=False):
+def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed"):
     first = window_start(end)
     grid_start = first - dt.timedelta(days=first.weekday())
     span = (end - grid_start).days + 1
@@ -533,6 +537,7 @@ def render(cache, end, scale, refreshing_mode=None, busy=False):
         f"fetched\t{int((cache.get('fetched_at') or 0) * 1000)}",
         f"light\t{int((cache.get('light_at') or 0) * 1000)}",
         f"refreshing\t{refreshing_mode or ('1' if busy else '')}",
+        f"view\t{view}",
         f"start\t{grid_start.isoformat()}",
         f"date\t{iso_end}",
         f"cells\t{cells}",
@@ -560,7 +565,7 @@ def show(force, config):
         if mode:
             start_background(mode)
             busy = True
-    print(render(cache, today(), config["scale"], mode, busy))
+    print(render(cache, today(), config["scale"], mode, busy, config["view"]))
     return 0
 
 

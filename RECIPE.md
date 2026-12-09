@@ -6,11 +6,14 @@ today's and this week's counts, in a side column.
 ## What you see
 
 A focusable pane in the `contrib` slot: a column right of the agent pane that
-takes 34% of the screen, between 30 and 59 columns wide. It shows one line of
-totals (today, this week, 12 months), the daily heatmap of the last 12 months
-with today marked, the legend with each level's range, and a status line. A
-forge that failed to fetch gets a `!` line. `F7` or the **Contrib** pill shows
-and hides the column, which starts hidden.
+takes 34% of the screen, between 30 and 59 columns wide. The detailed view
+shows the totals (today, this week, 12 months), the daily heatmap of the last
+12 months with today marked, the legend with each level's range, the current
+and best streak and the busiest day, a row per forge with a 12-month trend,
+and the last 7 days as bars. The simple view keeps the totals, heatmap, legend
+and status line. `v` switches them; the config's `view` picks the one it opens
+with. A forge that failed to fetch gets a `!` line. `F7` or the **Contrib**
+pill shows and hides the column, which starts hidden.
 
 ## Interface
 
@@ -24,7 +27,7 @@ and hides the column, which starts hidden.
   - GitHub, per account: `gh auth status --hostname <host>`, `gh auth token
     --user <login>`, then the GraphQL `contributionsCollection` calendar. When
     the calendar is empty, a search for issues and pull requests the account
-    opened.
+    opened, marked `~` in the detailed view.
   - GitLab, per `[[gitlab]]` entry: `glab api --hostname <host> user` and
     `users/<id>/events`, paged.
 - Reads from thurbox: `thurbox.runs`, `thurbox.ui_dir`, `thurbox.taken_at_ms`,
@@ -35,10 +38,11 @@ and hides the column, which starts hidden.
 - Writes: `cache.json`, `refresh.lock` and `refresh.log` in
   `$XDG_CACHE_HOME/thurbox-contributions/` (`~/.cache/thurbox-contributions/`).
 - Exposes: the `contrib` slot, filled by `layout/column.snippet`;
-  `store["panels.contrib"]`; palette actions `contributions.toggle` and
-  `contributions.refresh`. No setting and no `user.*` event.
+  `store["panels.contrib"]`; palette actions `contributions.toggle`,
+  `contributions.refresh` and `contributions.view`. No thurbox setting and no
+  `user.*` event; the view it opens with is `view` in its own config file.
 - Keys: `F7` (global) shows or hides the column. While it is focused, `r`
-  refreshes today's counts.
+  refreshes today's counts and `v` switches the detailed and simple views.
 
 ## Setup
 

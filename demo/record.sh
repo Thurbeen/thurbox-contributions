@@ -12,8 +12,8 @@ for tool in vhs ttyd ffmpeg tmux python3; do
 done
 
 shoot() {
-  local name="$1" width="$2" show="$3"
-  env WIDTH="$width" SHOW="$show" NAME="$name" OUT="$OUT" bash -c '
+  local name="$1" width="$2" show="$3" toggle="${4:-0}"
+  env WIDTH="$width" SHOW="$show" TOGGLE="$toggle" NAME="$name" OUT="$OUT" bash -c '
     set -euo pipefail
     source "$0/tests/e2e/lib.sh"
     start_thurbox
@@ -21,7 +21,11 @@ shoot() {
     sleep 1
     if [ "$SHOW" = 1 ]; then
       send F7
-      wait_for "12 months" "the pane drew no totals" 150
+      wait_for "Today [0-9]" "the pane drew no totals" 150
+    fi
+    if [ "$TOGGLE" = 1 ]; then
+      send v
+      wait_for "12 months [0-9]" "v did not switch to the simple view"
     fi
     tmux -L "$SCREEN" set -g status off && tmux -L "$SCREEN" set -g window-size latest
     sleep 1
@@ -49,11 +53,13 @@ TAPE
 
 shoot before "" 0
 shoot after "" 1
+shoot simple "" 1 1
 shoot narrow 40 1
 shoot wide 80 1
 
 ffmpeg -loglevel error -y \
-  -loop 1 -t 2.5 -i "$OUT/after.png" -loop 1 -t 2.5 -i "$OUT/narrow.png" -loop 1 -t 2.5 -i "$OUT/wide.png" \
-  -filter_complex "[0][1][2]concat=n=3:v=1:a=0,fps=2,scale=1100:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none" \
+  -loop 1 -t 2.5 -i "$OUT/after.png" -loop 1 -t 2.5 -i "$OUT/simple.png" \
+  -loop 1 -t 2.5 -i "$OUT/narrow.png" -loop 1 -t 2.5 -i "$OUT/wide.png" \
+  -filter_complex "[0][1][2][3]concat=n=4:v=1:a=0,fps=2,scale=1100:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none" \
   -loop 0 "$OUT/demo.gif"
 echo "wrote $OUT"
