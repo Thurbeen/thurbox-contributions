@@ -6,12 +6,11 @@ today's and this week's counts, in a side column.
 ## What you see
 
 A focusable pane in the `contrib` slot: a column right of the agent pane that
-takes 34% of the screen, between 30 and 59 columns wide. From top to bottom:
-today, this week and 12 months; the daily heatmap with month labels; the
-colour scale with its ranges; the current and best streak and the busiest day;
-a table per forge with a 12-month trend; the last 7 days as bars. Sections
-drop, least useful first, when the pane is short. `F7` or the **Contrib** pill
-shows and hides the column, which starts hidden.
+takes 34% of the screen, between 30 and 59 columns wide. It shows one line of
+totals (today, this week, 12 months), the daily heatmap of the last 12 months
+with today marked, the legend with each level's range, and a status line. A
+forge that failed to fetch gets a `!` line. `F7` or the **Contrib** pill shows
+and hides the column, which starts hidden.
 
 ## Interface
 
@@ -25,7 +24,7 @@ shows and hides the column, which starts hidden.
   - GitHub, per account: `gh auth status --hostname <host>`, `gh auth token
     --user <login>`, then the GraphQL `contributionsCollection` calendar. When
     the calendar is empty, a search for issues and pull requests the account
-    opened, marked `~` in the pane.
+    opened.
   - GitLab, per `[[gitlab]]` entry: `glab api --hostname <host> user` and
     `users/<id>/events`, paged.
 - Reads from thurbox: `thurbox.runs`, `thurbox.ui_dir`, `thurbox.taken_at_ms`,

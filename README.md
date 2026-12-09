@@ -1,12 +1,11 @@
 # thurbox-contributions
 
 Your contributions across GitHub and GitLab in a thurbox column: today, this
-week and the last 12 months, a daily heatmap, streaks, and a row per forge
-and account.
+week and the last 12 months, and a daily heatmap of the year.
 
 ```text
 ┏ ▸ Contributions ━━━━━━━━━━━━━━━━━━━━━┓
-┃ Today 17  ·  Week 155  ·  12 mo 5,651┃
+┃ Today 17 · Week 155 · 12 months 5,651┃
 ┃                                      ┃
 ┃     May  Jun Jul Aug  Sep Oct Nov Dec┃
 ┃Mo ▂▃·▂▂▃▂▃·▂▂▂▃▂▂▃▂·▂▃▂▂▂▂▂▂▂▂▂▃·▃▂▃▄┃
@@ -19,26 +18,6 @@ and account.
 ┃   less ·▂▃▄▆▇█ more    █ today       ┃
 ┃   ▂ 1–9  ▃ 10–49  ▄ 50–99  ▆ 100–199 ┃
 ┃   ▇ 200–499  █ 500+                  ┃
-┃                                      ┃
-┃ Streak 30 days · best 30             ┃
-┃ Busiest Sun 06 Dec · 529             ┃
-┃                                      ┃
-┃ Forge            Today   Week   12 mo┃
-┃ work                 2      5     941┃
-┃ ~gh hubot            1      1      12┃
-┃ gh octocat          14    149   4,698┃
-┃ ──────────────────────────────────── ┃
-┃ All forges          17    155   5,651┃
-┃ ~ estimate: opened PRs/issues only   ┃
-┃                                      ┃
-┃ Last 7 days                          ┃
-┃ Thu 03 Dec ■                       2 ┃
-┃ Fri 04 Dec ■                       2 ┃
-┃ Sat 05 Dec ■                       9 ┃
-┃ Sun 06 Dec ■■■■■■■■■■■■■■■■■■■   529 ┃
-┃ Mon 07 Dec ■■                     61 ┃
-┃ Tue 08 Dec ■■■                    77 ┃
-┃ Today      ■                      17 ┃
 ┃ Updated just now · 35 wk             ┃
 ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
@@ -48,31 +27,27 @@ end-to-end test and `scale = [1, 10, 50, 100, 200, 500]`.
 
 ## What it shows
 
-- **Today, Week, 12 mo**: the counts of every forge added up. The week starts
-  on Monday.
+- **Today, Week, 12 months**: the counts of every forge added up, on one line.
+  The week starts on Monday.
 - **The heatmap**: one cell per day for the last 12 months, Monday at the top,
   today drawn in reverse. Each level has its own glyph (`·` for none, then
-  bars that grow to `█`) and its own tint of the theme's accent, so it reads without
-  colour too. The line under it gives each glyph's range. A narrow pane shows
-  the most recent weeks and says how many.
-- **Streak and busiest day**: the current run of days with at least one
-  contribution, the longest one, and the busiest day.
-- **One row per forge**: each GitLab instance and GitHub account, with today,
-  week, 12 months and a trend of the 12 months. `~` marks an account whose
-  counts are an estimate (below). `!` marks a forge whose last fetch failed;
-  it keeps its previous counts.
-- **Last 7 days**, as bars.
+  bars that grow to `█`) and its own tint of the theme's accent, so it reads
+  without colour too. A narrow pane shows the most recent weeks and says how
+  many.
+- **The legend**: each glyph with the range of daily counts it stands for.
+- **The status line**: when the counts were last updated, or a spinner while
+  a refresh runs.
 
-Sections drop when the pane is short: first the last 7 days, then the legend,
-then the spacing, then the streak line, then the heatmap. The totals and the
-table always stay.
+A forge whose last fetch failed gets a `!` line with the error; it keeps its
+previous counts. When the pane is short, the legend goes first, then the blank
+line; the totals and the heatmap stay.
 
 What counts:
 
 | Forge | Source | Counted |
 | --- | --- | --- |
 | GitHub | `contributionsCollection.contributionCalendar` through `gh api graphql` | What GitHub's own profile counts: commits, pull requests, issues, reviews |
-| GitHub, `~` | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened |
+| GitHub, estimate | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened |
 | GitLab | `users/<id>/events` through `glab api`, paged | Pushes, comments, and merge requests, issues and work items opened, closed, merged or approved |
 
 Days are your local days: GitLab timestamps are converted to the machine's

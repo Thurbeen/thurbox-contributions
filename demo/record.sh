@@ -21,7 +21,7 @@ shoot() {
     sleep 1
     if [ "$SHOW" = 1 ]; then
       send F7
-      wait_for "All forges" "the pane drew no forge table" 150
+      wait_for "12 months" "the pane drew no totals" 150
     fi
     tmux -L "$SCREEN" set -g status off && tmux -L "$SCREEN" set -g window-size latest
     sleep 1
