@@ -4,22 +4,24 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 render() {
-  env WIDTH="$1" VIEW="$2" bash -c '
+  env WIDTH="$1" VIEW="$2" PERIOD="${3:-12mo}" bash -c '
     set -euo pipefail
     source "$0/lib.sh"
 
     frame() { pane; }
     has() { frame | grep -Eq -- "$1"; }
     heatmap=("less" "more" "▂ 1–9" "500\+" "Mo " "Su ")
-    kinds=("Kinds · 12 months" "Commits +[0-9]" "Pull requests +[0-9]" "Reviews +[0-9]" "Comments +[0-9]")
+    labels=("today" "7 days" "30 days" "12 months")
+    case "$PERIOD" in today) at=0 ;; 7d) at=1 ;; 30d) at=2 ;; *) at=3 ;; esac
+    kinds=("Kinds · ${labels[$at]}" "Commits +[0-9]" "Pull requests +[0-9]" "Reviews +[0-9]" "Comments +[0-9]")
     detailed=("v kinds view +r refresh" "12 mo [0-9]" "${heatmap[@]}" "Kinds Commits [0-9]" "PRs [0-9]" "Comments [0-9]" "Streak" "Busiest" "All forges" "Last 7 days"
       "gh octocat" "~gh hubot" "~ estimate")
     [ "$WIDTH" -ge 60 ] && detailed+=("12-mo trend")
-    spider=("v simple view +r refresh" "12 months 5,651" "${kinds[@]}" "⣿" "PRs" "Issues")
+    spider=("v simple view +p ${labels[$(((at + 1) % 4))]} +r refresh" "12 months 5,651" "${kinds[@]}" "⣿" "PRs" "Issues")
     simple=("v detailed view +r refresh" "12 months 5,651" "${heatmap[@]}")
-    not_detailed=("Kinds · 12 months" "⣿")
+    not_detailed=("Kinds · " "⣿" "p ${labels[$(((at + 1) % 4))]} ")
     not_kinds=("Streak" "Mo " "less" "All forges" "Last 7 days" "[0-9] wk")
-    not_simple=("Streak" "Kinds" "⣿" "All forges")
+    not_simple=("Streak" "Kinds" "⣿" "All forges" "p ${labels[$(((at + 1) % 4))]} ")
     next_view() {
       case "$1" in detailed) echo kinds ;; kinds) echo simple ;; *) echo detailed ;; esac
     }
@@ -51,6 +53,21 @@ render() {
       log "PASS ($view view, $WIDTH columns)"
     }
 
+    periods() {
+      local i want
+      for i in 1 2 3 4; do
+        want="${labels[$(((at + i) % 4))]}"
+        send p
+        for _ in $(seq 75); do has "Kinds · $want\b" && break; sleep 0.2; done
+        has "Kinds · $want\b" || die "p did not switch the kinds period to $want at $WIDTH columns"
+        has "Commits +[0-9]" || die "no commits in the $want period at $WIDTH columns"
+        has "⣿" || die "no spider graph in the $want period at $WIDTH columns"
+        has "p ${labels[$(((at + i + 1) % 4))]} " || die "the hint does not name the period after $want"
+        if [ -n "${SHOTS:-}" ]; then frame >"$SHOTS/kinds-$want-$WIDTH.txt"; fi
+      done
+      log "PASS (kinds periods from ${labels[$at]}, $WIDTH columns)"
+    }
+
     start_thurbox
     wait_for "F1" "thurbox did not start" 150
     sleep 1
@@ -61,6 +78,7 @@ render() {
     view="$VIEW"
     for _ in 1 2 3; do
       expect "$view"
+      [ "$view" = kinds ] && periods
       send v
       view="$(next_view "$view")"
     done
@@ -90,3 +108,4 @@ for width in ${WIDTHS:-40 60 80}; do render "$width" detailed; done
 short
 render 60 simple
 render 60 kinds
+render 60 kinds 7d

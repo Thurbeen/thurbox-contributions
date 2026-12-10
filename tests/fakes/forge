@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import sys
 import urllib.parse
 
@@ -77,19 +78,16 @@ def gh(args):
         week = [{"date": d, "contributionCount": n} for d, n in sorted(days.items()) if first <= d <= last]
         kinds = calendar.get("kinds", {})
         totals = {field: kinds.get(kind, 0) for kind, field in GH_KIND_FIELDS.items()}
-        print(
-            json.dumps(
-                {
-                    "data": {
-                        "viewer": {
-                            "login": login,
-                            "calendar": {"contributionCalendar": {"weeks": [{"contributionDays": week}]}},
-                            "kinds": totals,
-                        }
-                    }
-                }
-            )
-        )
+        viewer = {
+            "login": login,
+            "calendar": {"contributionCalendar": {"weeks": [{"contributionDays": week}]}},
+            "kinds": totals,
+        }
+        query = opts["-f:query"]
+        for alias, day in re.findall(r'(d\d{8}): contributionsCollection\(from: "(\d{4}-\d\d-\d\d)', query):
+            got = calendar.get("kind_days", {}).get(day, {})
+            viewer[alias] = {field: got.get(kind, 0) for kind, field in GH_KIND_FIELDS.items()}
+        print(json.dumps({"data": {"viewer": viewer}}))
         return
     if rest[:2] == ["api", "search/issues"]:
         items = read("gh", f"search-{login}.json") or []
