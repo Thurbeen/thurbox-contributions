@@ -28,6 +28,7 @@ shoot() {
       wait_for "12 months [0-9]" "v did not switch to the simple view"
     fi
     tmux -L "$SCREEN" set -g status off && tmux -L "$SCREEN" set -g window-size latest
+    tmux -L "$SCREEN" set -as terminal-features "*:RGB"
     sleep 1
     tape="$ROOT/$NAME.tape"
     cat >"$tape" <<TAPE
@@ -57,9 +58,27 @@ shoot simple "" 1 1
 shoot narrow 40 1
 shoot wide 80 1
 
-ffmpeg -loglevel error -y \
-  -loop 1 -t 2.5 -i "$OUT/after.png" -loop 1 -t 2.5 -i "$OUT/simple.png" \
-  -loop 1 -t 2.5 -i "$OUT/narrow.png" -loop 1 -t 2.5 -i "$OUT/wide.png" \
-  -filter_complex "[0][1][2][3]concat=n=4:v=1:a=0,fps=2,scale=1100:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=none" \
-  -loop 0 "$OUT/demo.gif"
+HOLD=3.5
+FADE=0.5
+STEPS=(
+  "narrow|Detailed view, column 40 wide"
+  "after|Detailed view, default width"
+  "wide|Detailed view, column 80 wide"
+  "simple|v switches to the simple view"
+)
+inputs=()
+filters=""
+for i in "${!STEPS[@]}"; do
+  inputs+=(-loop 1 -t "$HOLD" -i "$OUT/${STEPS[i]%%|*}.png")
+  filters+="[$i]fps=8,scale=1100:-2:flags=lanczos,pad=iw:ih+40:0:40:color=0x1a080a,"
+  filters+="drawtext=font=monospace:fontsize=22:fontcolor=0xffb86c:x=14:y=9:text='${STEPS[i]#*|}'[s$i];"
+done
+chain="[s0]"
+for ((i = 1; i < ${#STEPS[@]}; i++)); do
+  offset="$(python3 -c "print($i * ($HOLD - $FADE))")"
+  filters+="${chain}[s$i]xfade=transition=wipeleft:duration=$FADE:offset=${offset}[x$i];"
+  chain="[x$i]"
+done
+filters+="${chain}split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=none"
+ffmpeg -loglevel error -y "${inputs[@]}" -filter_complex "$filters" -loop 0 "$OUT/demo.gif"
 echo "wrote $OUT"

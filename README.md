@@ -181,7 +181,7 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 | `selene . && stylua --check .` | The Lua is sound and stays in the mod sandbox |
 | `uvx ruff@0.17.6 check . && uvx ruff@0.17.6 format --check .` | The Python is clean |
 | `tests/no-media.sh` | No picture or recording is committed: they ship as release assets |
-| `demo/record.sh` | Records the release pictures and `demo.gif` with the Doom theme |
+| `demo/record.sh` | Records the release pictures and `demo.gif` with the Doom theme: the column at 40 columns, at its default width and at 80, then the simple view, each captioned and joined by a wipe. It tells tmux that the recorder shows true colour; without that, tmux cuts the theme to 256 colours and Doom comes out grey |
 
 `prek install` runs the lint and unit checks before each commit.
 
