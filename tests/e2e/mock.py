@@ -25,10 +25,15 @@ for back in range(366):
     if rng.random() < 0.6:
         calendar[day(back)] = rng.choice([1, 2, 3, 5, 8, 12, 20, 35, 60])
 calendar.update({day(3): 520, day(40): 230, day(90): 140, day(1): 75, day(0): 14})
+year = sum(calendar.values())
+kinds = {"prs": year // 4, "reviews": year // 9, "issues": year // 18, "repos": 6, "private": year // 12}
+kinds["commits"] = year - sum(kinds.values())
 write({"accounts": ["octocat", "hubot"]}, "gh", "state.json")
-write({"days": calendar}, "gh", "calendar-octocat.json")
+write({"days": calendar, "kinds": kinds}, "gh", "calendar-octocat.json")
 write({"days": {}}, "gh", "calendar-hubot.json")
 search = [{"number": n, "created_at": f"{day(n * 9)}T12:00:00Z"} for n in range(12)]
+for item in search[::3]:
+    item["pull_request"] = {}
 write(search, "gh", "search-hubot.json")
 
 events = []
@@ -43,6 +48,9 @@ for back in range(365, -1, -1):
                 "created_at": f"{day(back)}T{10 + k:02d}:00:00.000Z",
             }
         )
+for event in events[::5]:
+    if event["action_name"] == "opened":
+        event["action_name"] = "approved"
 write({"id": 1, "username": "ada"}, "glab", "gitlab.example.com", "user.json")
 write(events, "glab", "gitlab.example.com", "events.json")
 

@@ -10,8 +10,9 @@
 scale = "auto"
 
 # The view the pane opens with: "detailed" (totals, heatmap, legend, streaks,
-# a row per forge and the last 7 days) or "simple" (totals, heatmap and
-# legend). `v` in the pane switches between them.
+# kinds, a row per forge and the last 7 days), "kinds" (totals, a spider graph
+# and a row per kind of contribution) or "simple" (totals, heatmap and
+# legend). `v` in the pane cycles them.
 view = "detailed"
 
 [github]

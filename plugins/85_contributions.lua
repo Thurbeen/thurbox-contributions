@@ -10,16 +10,32 @@ local FORCE_KEY = "contributions.force"
 local BARS = { "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" }
 local DAYS = { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" }
 local GRID_LEAD = 3
+local VIEWS = { "detailed", "kinds", "simple" }
+local KINDS = {
+  { key = "commits", name = "Commits", axis = "Commits" },
+  { key = "prs", name = "Pull requests", axis = "PRs" },
+  { key = "reviews", name = "Reviews", axis = "Reviews" },
+  { key = "issues", name = "Issues", axis = "Issues" },
+  { key = "comments", name = "Comments", axis = "Comments", optional = true },
+  { key = "repos", name = "New repos", short = "Repos" },
+  { key = "private", name = "Private", short = "Private" },
+}
+local KIND_NAME_W = 13
+local DOT_BITS = { { 0x01, 0x02, 0x04, 0x40 }, { 0x08, 0x10, 0x20, 0x80 } }
+local RADAR_MIN_R = 6
+local RADAR_MAX_R = 24
 
 local held = { seen = {}, errors = {} }
 local memo = {}
 
 local function view()
-  local simple = held.data and held.data.view == "simple" or false
-  if state.flip then
-    simple = not simple
+  local first = 1
+  for i, name in ipairs(VIEWS) do
+    if held.data and held.data.view == name then
+      first = i
+    end
   end
-  return simple and "simple" or "detailed"
+  return VIEWS[(first - 1 + (state.turns or 0)) % #VIEWS + 1]
 end
 
 local function quote(s)
@@ -51,7 +67,7 @@ local function parse(out)
   if not out or not out:match("^v\t3\n") then
     return nil
   end
-  local d = { forges = {}, months = {}, last7 = {} }
+  local d = { forges = {}, months = {}, last7 = {}, kinds = {} }
   for line in out:gmatch("[^\n]+") do
     local f = split(line)
     local k = f[1]
@@ -82,6 +98,10 @@ local function parse(out)
       d.streak, d.longest = tonumber(f[2]) or 0, tonumber(f[3]) or 0
     elseif k == "busiest" then
       d.busiest_day, d.busiest = f[2], tonumber(f[3]) or 0
+    elseif k == "kinds" then
+      for key, n in (f[2] or ""):gmatch("(%a+):(%d+)") do
+        d.kinds[key] = tonumber(n)
+      end
     elseif k == "warn" then
       d.warn = f[2]
     else
@@ -470,6 +490,248 @@ local function last7_lines(d, width, p)
   return lines
 end
 
+local function kinds_lines(d, width, p)
+  local sum, top = 0, 0
+  for _, k in ipairs(KINDS) do
+    local n = d.kinds[k.key] or 0
+    sum, top = sum + n, math.max(top, n)
+  end
+  if sum == 0 then
+    return {}
+  end
+  local bar_w = math.max(0, width - 3 - KIND_NAME_W - 12)
+  local lines = { { { text = " Kinds · 12 months", style = p.muted } } }
+  for _, k in ipairs(KINDS) do
+    local n = d.kinds[k.key] or 0
+    if n > 0 then
+      local share = n * 100 / sum
+      local pct = share < 1 and "<1%" or (math.floor(share + 0.5) .. "%")
+      local len = math.max(1, math.floor(n / top * bar_w + 0.5))
+      lines[#lines + 1] = {
+        { text = " " .. text.pad(k.name, KIND_NAME_W), style = p.label },
+        { text = text.pad(grouped(n), 7, "right"), style = p.strong },
+        { text = text.pad(pct, 5, "right"), style = p.muted },
+        { text = "  " .. string.rep("■", bar_w > 0 and len or 0), style = p.accent },
+      }
+    end
+  end
+  if (d.kinds.private or 0) > 0 then
+    lines[#lines + 1] = {
+      {
+        text = " Private: kind not shared by GitHub",
+        style = { fg = theme.muted, italic = true },
+      },
+    }
+  end
+  return lines
+end
+
+local function kinds_summary_lines(d, width, p)
+  local items = {}
+  for _, k in ipairs(KINDS) do
+    local n = d.kinds[k.key] or 0
+    if n > 0 then
+      items[#items + 1] = { name = k.short or k.axis, n = grouped(n) }
+    end
+  end
+  if #items == 0 then
+    return {}
+  end
+  local lead = " Kinds "
+  local lines, line, used = {}, { { text = lead, style = p.muted } }, text.width(lead)
+  for i, item in ipairs(items) do
+    local sep = i > 1 and " · " or ""
+    local w = text.width(sep .. item.name .. " " .. item.n)
+    if i > 1 and used + w > width then
+      lines[#lines + 1] = line
+      line, used, sep = { { text = string.rep(" ", text.width(lead)) } }, text.width(lead), ""
+      w = text.width(item.name .. " " .. item.n)
+    end
+    if sep ~= "" then
+      line[#line + 1] = { text = sep, style = p.muted }
+    end
+    line[#line + 1] = { text = item.name .. " ", style = p.label }
+    line[#line + 1] = { text = item.n, style = p.strong }
+    used = used + w
+  end
+  lines[#lines + 1] = line
+  return lines
+end
+
+local function radar_axes(d)
+  local axes, top = {}, 0
+  for _, k in ipairs(KINDS) do
+    local n = d.kinds[k.key] or 0
+    if k.axis and (not k.optional or n > 0) then
+      axes[#axes + 1] = { label = k.axis, n = n }
+      top = math.max(top, n)
+    end
+  end
+  for i, a in ipairs(axes) do
+    local turn = -math.pi / 2 + (i - 1) * 2 * math.pi / #axes
+    a.cos, a.sin = math.cos(turn), math.sin(turn)
+    a.reach = top > 0 and math.sqrt(a.n / top) or 0
+  end
+  return axes, top
+end
+
+local function canvas(size)
+  local cells = {}
+  local c = {}
+  function c.dot(x, y, layer)
+    x, y = math.floor(x + 0.5), math.floor(y + 0.5)
+    if x < 0 or y < 0 or x > size or y > size then
+      return
+    end
+    local key = math.floor(y / 4) * 1000 + math.floor(x / 2)
+    local cell = cells[key] or { bits = 0, layer = 0, set = {} }
+    cells[key] = cell
+    local bit = DOT_BITS[x % 2 + 1][y % 4 + 1]
+    if not cell.set[bit] then
+      cell.set[bit] = true
+      cell.bits = cell.bits + bit
+    end
+    cell.layer = math.max(cell.layer, layer)
+  end
+  function c.line(x1, y1, x2, y2, layer, every)
+    local steps = math.max(1, math.ceil(math.max(math.abs(x2 - x1), math.abs(y2 - y1))))
+    for s = 0, steps, every or 1 do
+      c.dot(x1 + (x2 - x1) * s / steps, y1 + (y2 - y1) * s / steps, layer)
+    end
+  end
+  function c.cell(col, row)
+    return cells[row * 1000 + col]
+  end
+  return c
+end
+
+local function inside(points, x, y)
+  local hit, j = false, #points
+  for i = 1, #points do
+    local a, b = points[i], points[j]
+    if (a.y > y) ~= (b.y > y) and x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x then
+      hit = not hit
+    end
+    j = i
+  end
+  return hit
+end
+
+local function radar_lines(d, width, p)
+  local axes, top = radar_axes(d)
+  if top == 0 or #axes < 3 then
+    return {}
+  end
+  local side = 0
+  for _, a in ipairs(axes) do
+    if math.abs(a.cos) > 0.3 then
+      side = math.max(side, text.width(a.label))
+    end
+  end
+  local r = math.min(RADAR_MAX_R, width - 1 - 2 * (side + 2))
+  if r < RADAR_MIN_R then
+    return {}
+  end
+  local size = 2 * r
+  local cv = canvas(size)
+  local tips, shape = {}, {}
+  for i, a in ipairs(axes) do
+    tips[i] = { x = r + a.cos * r, y = r + a.sin * r }
+    shape[i] = { x = r + a.cos * r * a.reach, y = r + a.sin * r * a.reach }
+    cv.line(r, r, tips[i].x, tips[i].y, 1, 2)
+  end
+  for i = 1, #axes do
+    local j = i % #axes + 1
+    cv.line(tips[i].x, tips[i].y, tips[j].x, tips[j].y, 1)
+  end
+  for y = 0, size do
+    for x = 0, size do
+      if inside(shape, x, y) then
+        cv.dot(x, y, 2)
+      end
+    end
+  end
+  for i = 1, #axes do
+    local j = i % #axes + 1
+    cv.line(shape[i].x, shape[i].y, shape[j].x, shape[j].y, 3)
+  end
+  local cols, rows = math.floor(size / 2) + 1, math.floor(size / 4) + 1
+  local block_w = cols + 2 * (side + 2)
+  local left = side + 2 + math.max(0, math.floor((width - block_w) / 2))
+  local styles = {
+    { fg = theme.muted },
+    { fg = theme.tint(theme.accent, 0.55) or theme.accent },
+    { fg = theme.accent, bold = true },
+  }
+  local grid = {}
+  for row = 1, rows + 2 do
+    grid[row] = {}
+    for col = 1, width do
+      grid[row][col] = { ch = " " }
+    end
+  end
+  for row = 0, rows - 1 do
+    for col = 0, cols - 1 do
+      local cell = cv.cell(col, row)
+      if cell then
+        grid[row + 2][left + col + 1] =
+          { ch = utf8.char(0x2800 + cell.bits), style = styles[cell.layer] }
+      end
+    end
+  end
+  for i, a in ipairs(axes) do
+    local col = left + math.floor(tips[i].x / 2) + 1
+    local row = math.floor(tips[i].y / 4) + 2
+    local w = text.width(a.label)
+    local start
+    if math.abs(a.cos) <= 0.3 then
+      row = a.sin < 0 and 1 or rows + 2
+      start = col - math.floor(w / 2)
+    elseif a.cos > 0 then
+      start = col + 2
+    else
+      start = col - 1 - w
+    end
+    start = math.max(1, math.min(width - w + 1, start))
+    local k = 0
+    for ch in a.label:gmatch(utf8.charpattern) do
+      grid[row][start + k] = { ch = ch, style = p.label }
+      k = k + 1
+    end
+  end
+  local function blank(row)
+    for _, c in ipairs(grid[row] or {}) do
+      if c.ch ~= " " then
+        return false
+      end
+    end
+    return true
+  end
+  while #grid > 0 and blank(#grid) do
+    grid[#grid] = nil
+  end
+  while #grid > 0 and blank(1) do
+    table.remove(grid, 1)
+  end
+  local lines = {}
+  for _, cells in ipairs(grid) do
+    local spans, run, style = {}, {}, nil
+    for _, c in ipairs(cells) do
+      if c.style ~= style and #run > 0 then
+        spans[#spans + 1] = { text = table.concat(run), style = style }
+        run = {}
+      end
+      style = c.style
+      run[#run + 1] = c.ch
+    end
+    if #run > 0 then
+      spans[#spans + 1] = { text = table.concat(run), style = style }
+    end
+    lines[#lines + 1] = spans
+  end
+  return lines
+end
+
 local function status_line(d, ctx, now, weeks, total_weeks, width, p)
   local parts
   if d.refreshing then
@@ -555,7 +817,16 @@ local function body(ctx, now)
   end
   local legend = weeks > 0 and shift(legend_lines(d, width - (indent and #indent or 0), p)) or {}
   local sections
-  if view() == "simple" then
+  if view() == "kinds" then
+    sections = {
+      { lines = header_lines(d, width, p, "12 months"), keep = true },
+      { lines = { "" }, rank = 2 },
+      { lines = radar_lines(d, width, p), rank = 1 },
+      { lines = { "" }, rank = 2 },
+      { lines = kinds_lines(d, width, p), rank = 3 },
+      { lines = errors, keep = true },
+    }
+  elseif view() == "simple" then
     sections = {
       { lines = header_lines(d, width, p, "12 months"), keep = true },
       { lines = { "" }, rank = 2 },
@@ -575,6 +846,8 @@ local function body(ctx, now)
       { lines = legend, rank = 2 },
       { lines = { "" }, rank = 3 },
       { lines = highlight_lines(d, width, p), rank = 4 },
+      { lines = { "" }, rank = 3 },
+      { lines = kinds_summary_lines(d, width, p), rank = 4.5 },
       { lines = { "" }, rank = 3 },
       { lines = table_lines(d, width, p), rank = 6 },
       { lines = errors, keep = true },
@@ -616,7 +889,8 @@ local function body(ctx, now)
   while #lines < height - 1 do
     lines[#lines + 1] = ""
   end
-  lines[#lines + 1] = clip(status_line(d, ctx, now, weeks, total_weeks, width, p), width)
+  local shown_weeks = view() == "kinds" and 0 or weeks
+  lines[#lines + 1] = clip(status_line(d, ctx, now, shown_weeks, total_weeks, width, p), width)
   return lines
 end
 
@@ -659,7 +933,7 @@ end
 local ACTIONS = {
   ["contributions.view"] = function()
     if held.data then
-      state.flip = not state.flip
+      state.turns = ((state.turns or 0) + 1) % #VIEWS
     end
   end,
   ["contributions.refresh"] = function()
@@ -688,12 +962,19 @@ return {
       group = "Panels",
     },
     { key = "r", action = "contributions.refresh", desc = "refresh today's contributions now" },
-    { key = "v", action = "contributions.view", desc = "switch the detailed and simple views" },
+    {
+      key = "v",
+      action = "contributions.view",
+      desc = "cycle the detailed, kinds and simple views",
+    },
   },
   commands = {
     { action = OPEN, desc = "Contributions: show or hide" },
     { action = "contributions.refresh", desc = "Contributions: refresh today's counts now" },
-    { action = "contributions.view", desc = "Contributions: switch the detailed and simple views" },
+    {
+      action = "contributions.view",
+      desc = "Contributions: cycle the detailed, kinds and simple views",
+    },
   },
   render = render,
   on_action = function(action)

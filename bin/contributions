@@ -34,13 +34,26 @@ SEARCH_PAGES = 10
 MAX_LEVELS = 7
 AUTO_LEVELS = 6
 
-CONTRIB_TARGETS = {"MergeRequest", "Issue", "WorkItem"}
+ISSUE_TARGETS = {"Issue", "WorkItem"}
 TARGET_ACTIONS = {"opened", "created", "closed", "accepted", "approved"}
 PUSH_ACTIONS = {"pushed to", "pushed new", "deleted"}
+VIEWS = ("detailed", "kinds", "simple")
+KINDS = ("commits", "prs", "reviews", "issues", "comments", "repos", "private")
+GH_KIND_FIELDS = {
+    "commits": "totalCommitContributions",
+    "prs": "totalPullRequestContributions",
+    "reviews": "totalPullRequestReviewContributions",
+    "issues": "totalIssueContributions",
+    "repos": "totalRepositoryContributions",
+    "private": "restrictedContributionsCount",
+}
 
-GH_QUERY = """query($from: DateTime!, $to: DateTime!) {
-  viewer { login contributionsCollection(from: $from, to: $to) {
-    contributionCalendar { weeks { contributionDays { date contributionCount } } } } } }"""
+GH_QUERY = (
+    "query($from: DateTime!, $to: DateTime!, $since: DateTime!) { viewer { login"
+    " calendar: contributionsCollection(from: $from, to: $to) {"
+    " contributionCalendar { weeks { contributionDays { date contributionCount } } } }"
+    " kinds: contributionsCollection(from: $since, to: $to) { " + " ".join(GH_KIND_FIELDS.values()) + " } } }"
+)
 
 pause = time.sleep
 
@@ -99,8 +112,8 @@ def parse_config(raw):
         seen.add(name)
         gitlab.append({"name": name, "host": g["host"]})
     view = raw.get("view", "detailed")
-    if view not in ("detailed", "simple"):
-        raise ConfigError('view must be "detailed" or "simple"')
+    if view not in VIEWS:
+        raise ConfigError('view must be "detailed", "kinds" or "simple"')
     return {
         "view": view,
         "github": {"host": github.get("host", "github.com"), "accounts": accounts},
@@ -163,27 +176,38 @@ def sh(args, env=None, timeout=60):
     return out.stdout
 
 
-def counted(event):
+def kind(event):
     action = event.get("action_name") or ""
-    return bool(
-        (action in PUSH_ACTIONS and event.get("push_data"))
-        or action == "commented on"
-        or (action in TARGET_ACTIONS and event.get("target_type") in CONTRIB_TARGETS)
-    )
+    target = event.get("target_type")
+    if action in PUSH_ACTIONS and event.get("push_data"):
+        return "commits"
+    if action == "commented on":
+        return "comments"
+    if action not in TARGET_ACTIONS:
+        return None
+    if target == "MergeRequest":
+        return "reviews" if action == "approved" else "prs"
+    return "issues" if target in ISSUE_TARGETS else None
+
+
+def tally(days, kind_days, day, what):
+    days[day] = days.get(day, 0) + 1
+    bucket = kind_days.setdefault(day, {})
+    bucket[what] = bucket.get(what, 0) + 1
 
 
 def gitlab_counts(host, after):
     user = json.loads(sh(["glab", "api", "--hostname", host, "user"]))
-    days = {}
+    days, kind_days = {}, {}
     for page in range(1, MAX_PAGES + 1):
         path = f"users/{user['id']}/events?after={after.isoformat()}&per_page={PER_PAGE}&page={page}&sort=asc"
         batch = json.loads(sh(["glab", "api", "--hostname", host, path]))
         if not batch:
-            return user["username"], days
+            return user["username"], days, kind_days
         for e in batch:
-            if counted(e):
-                day = local_day(e["created_at"])
-                days[day] = days.get(day, 0) + 1
+            what = kind(e)
+            if what:
+                tally(days, kind_days, local_day(e["created_at"]), what)
         pause(0.2)
     raise RuntimeError(f"over {MAX_PAGES * PER_PAGE} events since {after}: kept the previous counts")
 
@@ -215,26 +239,30 @@ def gh_env(host, login):
     return dict(os.environ, GH_TOKEN=token, GH_ENTERPRISE_TOKEN=token)
 
 
-def github_calendar(host, start, end, env):
+def github_calendar(host, start, end, year_start, env):
     tz = dt.datetime.now().astimezone().tzinfo
-    since = dt.datetime.combine(start, dt.time(0, 0), tz).isoformat()
-    until = dt.datetime.combine(end, dt.time(23, 59, 59), tz).isoformat()
+
+    def stamp(day, at):
+        return dt.datetime.combine(day, at, tz).isoformat()
+
     raw = sh(
         ["gh", "api", "--hostname", host, "graphql", "-f", "query=" + GH_QUERY]
-        + ["-f", f"from={since}", "-f", f"to={until}"],
+        + ["-f", f"from={stamp(start, dt.time(0, 0))}", "-f", f"to={stamp(end, dt.time(23, 59, 59))}"]
+        + ["-f", f"since={stamp(year_start, dt.time(0, 0))}"],
         env=env,
     )
     viewer = json.loads(raw)["data"]["viewer"]
     days = {}
-    for week in viewer["contributionsCollection"]["contributionCalendar"]["weeks"]:
+    for week in viewer["calendar"]["contributionCalendar"]["weeks"]:
         for d in week["contributionDays"]:
             if d["contributionCount"]:
                 days[d["date"]] = d["contributionCount"]
-    return viewer["login"], days
+    kinds = {k: viewer["kinds"].get(field) or 0 for k, field in GH_KIND_FIELDS.items()}
+    return viewer["login"], days, kinds
 
 
 def github_search_counts(host, login, start, env):
-    days = {}
+    days, kind_days = {}, {}
     since = (start - dt.timedelta(days=1)).isoformat()
     for page in range(1, SEARCH_PAGES + 1):
         raw = sh(
@@ -247,22 +275,23 @@ def github_search_counts(host, login, start, env):
         for item in items:
             day = local_day(item["created_at"])
             if day >= start.isoformat():
-                days[day] = days.get(day, 0) + 1
+                tally(days, kind_days, day, "prs" if "pull_request" in item else "issues")
         if len(items) < PER_PAGE:
             break
         pause(2)
-    return days
+    return days, kind_days
 
 
-def github_counts(host, login, start, end, source):
-    """source None: the calendar, or search when the calendar is empty for the whole range."""
+def github_counts(host, login, start, end, source, year_start):
+    """source None: the calendar, or search when the calendar is empty for the whole range.
+    Returns the kinds as year totals from the calendar, or as days from search."""
     env = gh_env(host, login)
     if source == "search":
-        return login, github_search_counts(host, login, start, env), "search"
-    user, days = github_calendar(host, start, end, env)
+        return (login, *github_search_counts(host, login, start, env), "search")
+    user, days, kinds = github_calendar(host, start, end, year_start, env)
     if days or source == "calendar":
-        return user, days, "calendar"
-    return user, github_search_counts(host, user, start, env), "search"
+        return user, days, kinds, "calendar"
+    return (user, *github_search_counts(host, user, start, env), "search")
 
 
 def splice(old, fresh, cut):
@@ -307,10 +336,11 @@ def refresh_locked(mode, config):
         if last:
             seam = max(seam, dt.date.fromisoformat(last) - dt.timedelta(days=OVERLAP_DAYS))
         try:
-            user, fresh = gitlab_counts(g["host"], seam - dt.timedelta(days=2))
+            user, fresh, fresh_kinds = gitlab_counts(g["host"], seam - dt.timedelta(days=2))
             entry.update(
                 user=user,
                 days=splice(entry.get("days", {}), fresh, seam.isoformat()),
+                kind_days=splice(entry.get("kind_days", {}), fresh_kinds, seam.isoformat()),
                 synced_day=end.isoformat(),
                 synced_at=time.time(),
                 error=None,
@@ -336,10 +366,15 @@ def refresh_locked(mode, config):
         try:
             if light:
                 source = entry.get("source") or "calendar"
-                user, fresh, source = github_counts(host, login, recent, end, source)
+                user, fresh, kinds, source = github_counts(host, login, recent, end, source, start)
                 days = splice(entry.get("days", {}), fresh, recent.isoformat())
+                if source == "search":
+                    kinds = splice(entry.get("kind_days", {}), kinds, recent.isoformat())
             else:
-                user, days, source = github_counts(host, login, start, end, None)
+                user, days, kinds, source = github_counts(host, login, start, end, None, start)
+            entry.pop("kinds", None)
+            entry.pop("kind_days", None)
+            entry["kind_days" if source == "search" else "kinds"] = kinds
             entry.update(
                 user=user,
                 days=days,
@@ -355,6 +390,8 @@ def refresh_locked(mode, config):
     first = start.isoformat()
     for entry in forges.values():
         entry["days"] = {d: n for d, n in entry.get("days", {}).items() if d >= first}
+        if "kind_days" in entry:
+            entry["kind_days"] = {d: k for d, k in entry["kind_days"].items() if d >= first}
     stamp = time.time()
     cache["light_at"] = stamp
     if mode == "full":
@@ -484,6 +521,7 @@ def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed")
     iso_end = end.isoformat()
 
     merged = [0] * span
+    kinds = dict.fromkeys(KINDS, 0)
     rows = []
     for key in sorted(forges, key=lambda k: (forges[k].get("kind") != "gitlab", k)):
         entry = forges[key]
@@ -498,6 +536,12 @@ def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed")
                     week += n
                 if d >= months[0]:
                     monthly[(d.year - months[0].year) * 12 + d.month - months[0].month] += n
+        for day, counts in entry.get("kind_days", {}).items():
+            if first <= dt.date.fromisoformat(day) <= end:
+                for k, n in counts.items():
+                    kinds[k] = kinds.get(k, 0) + n
+        for k, n in entry.get("kinds", {}).items():
+            kinds[k] = kinds.get(k, 0) + n
         status = "error" if entry.get("error") else ("ok" if entry.get("synced_at") else "pending")
         rows.append(
             [
@@ -549,6 +593,7 @@ def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed")
         f"streak\t{current}\t{longest}",
         f"busiest\t{busiest}\t{year[peak] if year else 0}",
         f"last7\t{','.join(last7)}",
+        f"kinds\t{','.join(f'{k}:{n}' for k, n in kinds.items())}",
     ]
     if cache.get("gh_error"):
         out.append(f"warn\tgh: {clean(cache['gh_error'])[:80]}")

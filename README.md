@@ -2,8 +2,10 @@
 
 Your contributions across GitHub and GitLab in a thurbox column: today, this
 week and the last 12 months, a daily heatmap of the year, and in the detailed
-view streaks, a row per forge and the last 7 days. `v` switches to a simple
-view with only the totals and the heatmap.
+view streaks, the kinds of contribution, a row per forge and the last 7 days.
+`v` cycles to a kinds view, with a spider graph of the mix of commits, pull
+requests, reviews and issues, and to a simple view with only the totals and
+the heatmap.
 
 ![Contributions in the Doom theme on mock data: the detailed view, with totals, a daily heatmap, the legend, streaks, a row per forge and the last 7 days, shown at 40 columns, at its default width and at 80 columns, each captioned; then v switches to the simple view with only the totals, heatmap and legend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/demo.gif)
 
@@ -12,8 +14,8 @@ The demo uses invented data from the end-to-end test and
 
 ## What it shows
 
-Two views of the same numbers. The pane opens in the one `view` names in the
-config, `detailed` by default, and `v` switches between them.
+Three views of the same numbers. The pane opens in the one `view` names in
+the config, `detailed` by default, and `v` cycles detailed → kinds → simple.
 
 The **detailed** view, from the top:
 
@@ -27,6 +29,9 @@ The **detailed** view, from the top:
 - **The legend**: each glyph with the range of daily counts it stands for.
 - **Streak and busiest day**: the current run of days with at least one
   contribution, the longest one, and the busiest day.
+- **Kinds**: the 12 months split by kind, every forge added up: commits, pull
+  requests, reviews, issues, comments, new repositories and private
+  contributions. Kinds with no contribution are left out.
 - **One row per forge**: each GitLab instance and GitHub account, with today,
   week, 12 months, and a 12-month trend when the pane is 58 columns or wider.
   `~` marks an account whose counts are an estimate (below).
@@ -34,22 +39,34 @@ The **detailed** view, from the top:
 - **The status line**: when the counts were last updated, or a spinner while
   a refresh runs.
 
+The **kinds** view keeps the totals (as `12 months`) and adds:
+
+- **A spider graph** of the mix over 12 months, drawn in Braille dots: one
+  axis each for commits, pull requests (`PRs`), reviews and issues, and one
+  for comments when there are any. The dotted frame is the busiest kind; each
+  axis reaches out by the square root of its share of that, so small kinds
+  stay visible.
+- **One row per kind**: its count, its share of the 12 months and a bar.
+  Private contributions have no kind: GitHub counts them without saying what
+  they were.
+
 The **simple** view keeps the totals (as `12 months`), the heatmap, the legend
 and the status line.
 
 A forge whose last fetch failed gets a `!` line with the error; it keeps its
 previous counts. When the pane is short, sections drop: in the detailed view
 the last 7 days first, then the legend, the blank lines, the streak line, the
-heatmap and the forge table; in the simple view the legend, the blank line,
-then the heatmap. The totals and the status line always stay.
+kinds, the heatmap and the forge table; in the kinds view the spider graph,
+then the blank lines, then the rows per kind; in the simple view the legend,
+the blank line, then the heatmap. The totals and the status line always stay.
 
-What counts:
+What counts, and the kind each contribution gets:
 
-| Forge | Source | Counted |
-| --- | --- | --- |
-| GitHub | `contributionsCollection.contributionCalendar` through `gh api graphql` | What GitHub's own profile counts: commits, pull requests, issues, reviews |
-| GitHub, `~` | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened. The detailed view marks the account `~` and adds a note; the simple view does not mark it |
-| GitLab | `users/<id>/events` through `glab api`, paged | Pushes, comments, and merge requests, issues and work items opened, closed, merged or approved |
+| Forge | Source | Counted | Kinds |
+| --- | --- | --- | --- |
+| GitHub | `contributionsCollection.contributionCalendar` through `gh api graphql` | What GitHub's own profile counts: commits, pull requests, issues, reviews | The same call's 12-month totals: commits, pull requests opened, reviews, issues opened, new repositories, and private contributions GitHub does not break down. They add up to the calendar |
+| GitHub, `~` | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened. The detailed view marks the account `~` and adds a note; the simple view does not mark it | Pull requests and issues |
+| GitLab | `users/<id>/events` through `glab api`, paged | Pushes, comments, and merge requests, issues and work items opened, closed, merged or approved | A push is one commit, whatever it carries; an approval is a review; a merge request opened, merged or closed is a pull request; a comment is a comment |
 
 Days are your local days: GitLab timestamps are converted to the machine's
 time zone.
@@ -113,8 +130,9 @@ cp <interface dir>/thurbox-contributions/config.example.toml ~/.config/thurbox-c
 scale = "auto"
 
 # The view the pane opens with: "detailed" (totals, heatmap, legend, streaks,
-# a row per forge and the last 7 days) or "simple" (totals, heatmap and
-# legend). `v` in the pane switches between them.
+# kinds, a row per forge and the last 7 days), "kinds" (totals, a spider graph
+# and a row per kind of contribution) or "simple" (totals, heatmap and
+# legend). `v` in the pane cycles them.
 view = "detailed"
 
 [github]
@@ -140,11 +158,11 @@ A config error shows as a `!` line in the pane.
 | --- | --- |
 | `F7`, or the **Contrib** pill | Show or hide the column, and focus it |
 | `r`, in the column | Refresh today's counts now |
-| `v`, in the column | Switch between the detailed and simple views, until thurbox restarts |
+| `v`, in the column | Cycle the detailed, kinds and simple views, until thurbox restarts |
 
 All three are in the command palette (`Ctrl+P`): **Contributions: show or
 hide**, **Contributions: refresh today's counts now** and **Contributions:
-switch the detailed and simple views**.
+cycle the detailed, kinds and simple views**.
 
 ## Refresh and cache
 
@@ -176,12 +194,12 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 
 | Command | Proves |
 | --- | --- |
-| `tests/run.sh` | Config, GitLab and search paging, local-day bucketing, merging refreshes, the colour scale, against recorded fixtures and a fake `gh`/`glab` |
-| `tests/e2e/render.sh` | Both views and the `v` switch in a real thurbox at 40, 60 and 80 columns, under a throwaway HOME |
+| `tests/run.sh` | Config, GitLab and search paging, local-day bucketing, contribution kinds, merging refreshes, the colour scale, against recorded fixtures and a fake `gh`/`glab` |
+| `tests/e2e/render.sh` | The three views and the `v` cycle in a real thurbox at 40, 60 and 80 columns, under a throwaway HOME |
 | `selene . && stylua --check .` | The Lua is sound and stays in the mod sandbox |
 | `uvx ruff@0.17.6 check . && uvx ruff@0.17.6 format --check .` | The Python is clean |
 | `tests/no-media.sh` | No picture or recording is committed: they ship as release assets |
-| `demo/record.sh` | Records the release pictures and `demo.gif` with the Doom theme: the column at 40 columns, at its default width and at 80, then the simple view, each captioned and joined by a wipe. It tells tmux that the recorder shows true colour; without that, tmux cuts the theme to 256 colours and Doom comes out grey |
+| `demo/record.sh` | Records the release pictures and `demo.gif` with the Doom theme: the column at 40 columns, at its default width and at 80, then the kinds view and the simple view, each captioned and joined by a wipe. It tells tmux that the recorder shows true colour; without that, tmux cuts the theme to 256 colours and Doom comes out grey |
 
 `prek install` runs the lint and unit checks before each commit.
 

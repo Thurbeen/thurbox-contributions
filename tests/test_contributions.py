@@ -107,11 +107,11 @@ class DayBucketing(Forge):
     def test_gitlab_counts_follow_the_time_zone(self):
         os.environ["TZ"] = "Asia/Tokyo"
         time.tzset()
-        _, days = self.c.gitlab_counts(HOST, dt.date(2026, 3, 1))
+        _, days, _ = self.c.gitlab_counts(HOST, dt.date(2026, 3, 1))
         self.assertEqual(days, {"2026-03-08": 1, "2026-03-10": 3})
 
     def test_only_contributions_count(self):
-        _, days = self.c.gitlab_counts(HOST, dt.date(2025, 1, 1))
+        _, days, _ = self.c.gitlab_counts(HOST, dt.date(2025, 1, 1))
         self.assertEqual(
             days,
             {"2025-03-05": 1, "2026-01-15": 1, "2026-03-08": 1, "2026-03-09": 1, "2026-03-10": 2},
@@ -121,7 +121,7 @@ class DayBucketing(Forge):
 class Paging(Forge):
     def test_gitlab_reads_every_page_until_an_empty_one(self):
         self.c.PER_PAGE = 2
-        user, days = self.c.gitlab_counts(HOST, dt.date(2025, 1, 1))
+        user, days, _ = self.c.gitlab_counts(HOST, dt.date(2025, 1, 1))
         self.assertEqual(user, "ada")
         self.assertEqual(sum(days.values()), 6)
         pages = [line.split("&page=")[1].split("&")[0] for line in self.calls("glab") if "events" in line]
@@ -136,7 +136,7 @@ class Paging(Forge):
         self.c.PER_PAGE = 2
         env = dict(os.environ, GH_TOKEN="fake-token-hubot")
         self.github(accounts=["hubot"], searches={"hubot": fixture("github-search.json")})
-        days = self.c.github_search_counts("github.com", "hubot", dt.date(2026, 3, 1), env)
+        days, _ = self.c.github_search_counts("github.com", "hubot", dt.date(2026, 3, 1), env)
         self.assertEqual(days, {"2026-03-09": 1, "2026-03-10": 1})
         self.assertEqual(len(self.calls("gh api")), 2)
 
@@ -242,6 +242,43 @@ class Merge(Forge):
         self.assertEqual(out["last7"].split(",")[-2:], ["Mon 09 Mar:521", "Tue 10 Mar:5"])
 
 
+class Kinds(Forge):
+    def out(self, scale="auto"):
+        rendered = self.c.render(self.c.load(), self.c.today(), scale)
+        return dict(line.split("\t", 1) for line in rendered.splitlines())
+
+    def test_each_gitlab_event_has_its_kind(self):
+        got = [self.c.kind(e) for e in fixture("gitlab-events.json")]
+        self.assertEqual(got, ["prs", "commits", "reviews", None, None, "commits", None, "comments", "prs"])
+
+    def test_render_adds_up_the_kinds_of_every_forge(self):
+        self.c.refresh("full", self.config(gitlab=[{"name": "work", "host": HOST}]))
+        out = self.out([1, 10, 500])
+        self.assertEqual(out["kinds"], "commits:402,prs:91,reviews:31,issues:10,comments:1,repos:1,private:2")
+        self.assertEqual(sum(int(k.split(":")[1]) for k in out["kinds"].split(",")), int(out["total"]))
+
+    def test_search_tells_pull_requests_from_issues(self):
+        self.github(
+            accounts=["hubot"],
+            calendars={"hubot": {"days": {}}},
+            searches={"hubot": fixture("github-search.json")},
+        )
+        self.c.refresh("full", self.config())
+        want = "commits:0,prs:1,reviews:0,issues:2,comments:0,repos:0,private:0"
+        self.assertEqual(self.out()["kinds"], want)
+
+    def test_a_light_refresh_keeps_every_kind(self):
+        config = self.config(gitlab=[{"name": "work", "host": HOST}])
+        self.c.refresh("full", config)
+        later = {"action_name": "commented on", "created_at": "2026-03-11T10:00:00Z"}
+        self.gitlab(HOST, fixture("gitlab-events.json") + [later])
+        self.c.today = lambda: dt.date(2026, 3, 12)
+        self.c.refresh("light", config)
+        self.assertEqual(
+            self.out()["kinds"], "commits:402,prs:91,reviews:31,issues:10,comments:2,repos:1,private:2"
+        )
+
+
 class Scale(unittest.TestCase):
     def setUp(self):
         self.c = load_helper()
@@ -283,9 +320,10 @@ class Config(unittest.TestCase):
         self.assertEqual(cfg["github"]["accounts"], "all")
         self.assertEqual(cfg["gitlab"], [])
 
-    def test_view_is_detailed_or_simple(self):
+    def test_view_is_detailed_kinds_or_simple(self):
         self.assertEqual(self.c.parse_config({})["view"], "detailed")
         self.assertEqual(self.c.parse_config({"view": "simple"})["view"], "simple")
+        self.assertEqual(self.c.parse_config({"view": "kinds"})["view"], "kinds")
         with self.assertRaises(self.c.ConfigError):
             self.c.parse_config({"view": "compact"})
 
