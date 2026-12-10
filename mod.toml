@@ -11,6 +11,6 @@ accepts = []
 
 [gallery]
 media = "https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/demo.gif"
-media_alt = "Contributions in the Doom theme: the detailed view with totals, a daily heatmap whose levels each have their own bar glyph, the legend with each level's range, streaks, a row per forge and the last 7 days; v switches to the simple view with only the totals, heatmap and legend; then the detailed view at 40 and at 80 columns"
+media_alt = "Contributions in the Doom theme on mock data: the detailed view, with totals, a daily heatmap, the legend, streaks, a row per forge and the last 7 days, shown at 40 columns, at its default width and at 80 columns, each captioned; then v switches to the simple view with only the totals, heatmap and legend"
 platforms = ["Linux", "macOS"]
 notes = "Keys: F7 or the Contrib pill shows or hides the column; in it, v switches the detailed and simple views and r refreshes today's counts. Declares the run capability (python3 3.11+, gh, glab). Needs a layout column (see the README), a config file for GitLab instances, and thurbox 3.42.6 or later."
