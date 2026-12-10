@@ -21,10 +21,10 @@ local KINDS = {
   { key = "private", name = "Private", short = "Private" },
 }
 local PERIODS = {
-  { key = "today", label = "today" },
-  { key = "7d", label = "7 days" },
-  { key = "30d", label = "30 days" },
-  { key = "12mo", label = "12 months" },
+  { key = "today", label = "today", empty = "No contributions today" },
+  { key = "7d", label = "7 days", empty = "No contributions in 7 days" },
+  { key = "30d", label = "30 days", empty = "No contributions in 30 days" },
+  { key = "12mo", label = "12 months", empty = "No contributions in 12 months" },
 }
 local KIND_NAME_W = 13
 local DOT_BITS = { { 0x01, 0x02, 0x04, 0x40 }, { 0x08, 0x10, 0x20, 0x80 } }
@@ -55,7 +55,10 @@ local function period()
 end
 
 local function kinds_of(d)
-  return d.periods[period().key] or d.kinds
+  if period().key == "12mo" then
+    return d.kinds
+  end
+  return d.periods[period().key] or {}
 end
 
 local function quote(s)
@@ -530,7 +533,7 @@ local function kinds_lines(d, width, p)
     sum, top = sum + n, math.max(top, n)
   end
   if sum == 0 then
-    return { { { text = " No contributions in " .. period().label, style = p.muted } } }
+    return { { { text = " " .. period().empty, style = p.muted } } }
   end
   local bar_w = math.max(0, width - 3 - KIND_NAME_W - 12)
   local lines = {}
@@ -781,7 +784,7 @@ local function hint_line(width, p)
         i = n
       end
     end
-    hints[#hints + 1] = { "p", PERIODS[i % #PERIODS + 1].label }
+    hints[#hints + 1] = { "p", PERIODS[i % #PERIODS + 1].key }
   end
   hints[#hints + 1] = { "r", "refresh" }
   hints[#hints + 1] = { "F7", "hide" }

@@ -17,11 +17,12 @@ render() {
     detailed=("v kinds view +r refresh" "12 mo [0-9]" "${heatmap[@]}" "Kinds Commits [0-9]" "PRs [0-9]" "Comments [0-9]" "Streak" "Busiest" "All forges" "Last 7 days"
       "gh octocat" "~gh hubot" "~ estimate")
     [ "$WIDTH" -ge 60 ] && detailed+=("12-mo trend")
-    spider=("v simple view +p ${labels[$(((at + 1) % 4))]} +r refresh" "12 months 5,651" "${kinds[@]}" "⣿" "PRs" "Issues")
+    keys=("today" "7d" "30d" "12mo")
+    spider=("v simple view +p ${keys[$(((at + 1) % 4))]} +r refresh" "12 months 5,651" "${kinds[@]}" "⣿" "PRs" "Issues")
     simple=("v detailed view +r refresh" "12 months 5,651" "${heatmap[@]}")
-    not_detailed=("Kinds · " "⣿" "p ${labels[$(((at + 1) % 4))]} ")
+    not_detailed=("Kinds · " "⣿" "p ${keys[$(((at + 1) % 4))]} ")
     not_kinds=("Streak" "Mo " "less" "All forges" "Last 7 days" "[0-9] wk")
-    not_simple=("Streak" "Kinds" "⣿" "All forges" "p ${labels[$(((at + 1) % 4))]} ")
+    not_simple=("Streak" "Kinds" "⣿" "All forges" "p ${keys[$(((at + 1) % 4))]} ")
     next_view() {
       case "$1" in detailed) echo kinds ;; kinds) echo simple ;; *) echo detailed ;; esac
     }
@@ -53,8 +54,11 @@ render() {
       log "PASS ($view view, $WIDTH columns)"
     }
 
+    commits() { frame | grep -oE "Commits +[0-9,]+ " | head -1 | tr -dc 0-9; }
     periods() {
-      local i want
+      local i want n
+      declare -A got
+      got["${labels[$at]}"]="$(commits)"
       for i in 1 2 3 4; do
         want="${labels[$(((at + i) % 4))]}"
         send p
@@ -62,10 +66,16 @@ render() {
         has "Kinds · $want\b" || die "p did not switch the kinds period to $want at $WIDTH columns"
         has "Commits +[0-9]" || die "no commits in the $want period at $WIDTH columns"
         has "⣿" || die "no spider graph in the $want period at $WIDTH columns"
-        has "p ${labels[$(((at + i + 1) % 4))]} " || die "the hint does not name the period after $want"
+        has "p ${keys[$(((at + i + 1) % 4))]} +r refresh" || die "the key bar does not name the period after $want and r"
+        n="$(commits)"
+        [ -n "$n" ] || die "no commit count in the $want period"
+        got["$want"]="$n"
         if [ -n "${SHOTS:-}" ]; then frame >"$SHOTS/kinds-$want-$WIDTH.txt"; fi
       done
-      log "PASS (kinds periods from ${labels[$at]}, $WIDTH columns)"
+      [ "${got[today]}" -le "${got[7 days]}" ] && [ "${got[7 days]}" -le "${got[30 days]}" ] &&
+        [ "${got[30 days]}" -le "${got[12 months]}" ] && [ "${got[today]}" -lt "${got[12 months]}" ] ||
+        die "the commit counts do not follow the period: today ${got[today]}, 7 days ${got[7 days]}, 30 days ${got[30 days]}, 12 months ${got[12 months]}"
+      log "PASS (kinds periods from ${labels[$at]}, $WIDTH columns: commits ${got[today]} / ${got[7 days]} / ${got[30 days]} / ${got[12 months]})"
     }
 
     start_thurbox

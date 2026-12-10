@@ -255,10 +255,8 @@ def gh_env(host, login):
 
 
 def github_calendar(host, start, end, year_start, env):
-    tz = dt.datetime.now().astimezone().tzinfo
-
     def stamp(day, at):
-        return dt.datetime.combine(day, at, tz).isoformat()
+        return dt.datetime.combine(day, at).astimezone().isoformat()
 
     first = max(start, end - dt.timedelta(days=KIND_DAYS - 1))
     windows = [
