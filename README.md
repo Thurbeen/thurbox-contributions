@@ -36,19 +36,23 @@ The **detailed** view, from the top:
   week, 12 months, and a 12-month trend when the pane is 58 columns or wider.
   `~` marks an account whose counts are an estimate (below).
 - **Last 7 days**, as bars.
-- **The key bar**: `v` and the view it goes to next, `r` refresh and `F7`
-  hide, as many as fit. Every view has it.
+- **The key bar**: `v` and the view it goes to next, `p` and the next period
+  in the kinds view, `r` refresh and `F7` hide, as many as fit. Every view has
+  it.
 - **The status line**: when the counts were last updated, or a spinner while
   a refresh runs.
 
 The **kinds** view keeps the totals (as `12 months`) and adds:
 
-- **A spider graph** of the mix over 12 months, drawn in Braille dots: one
+- **The period**, in the title above the graph: today, 7 days, 30 days or 12
+  months, each ending today. `p` cycles them; `period` in the config picks the
+  one it opens with, `12mo` by default.
+- **A spider graph** of the mix over that period, drawn in Braille dots: one
   axis each for commits, pull requests (`PRs`), reviews and issues, and one
   for comments when there are any. The dotted frame is the busiest kind; each
   axis reaches out by the square root of its share of that, so small kinds
   stay visible.
-- **One row per kind**: its count, its share of the 12 months and a bar.
+- **One row per kind**: its count, its share of the period and a bar.
   Private contributions have no kind: GitHub counts them without saying what
   they were.
 
@@ -67,7 +71,7 @@ What counts, and the kind each contribution gets:
 
 | Forge | Source | Counted | Kinds |
 | --- | --- | --- | --- |
-| GitHub | `contributionsCollection.contributionCalendar` through `gh api graphql` | What GitHub's own profile counts: commits, pull requests, issues, reviews | The same call's 12-month totals: commits, pull requests opened, reviews, issues opened, new repositories, and private contributions GitHub does not break down. They add up to the calendar |
+| GitHub | `contributionsCollection.contributionCalendar` through `gh api graphql` | What GitHub's own profile counts: commits, pull requests, issues, reviews | The same call's 12-month totals: commits, pull requests opened, reviews, issues opened, new repositories, and private contributions GitHub does not break down. They add up to the calendar. The same call also asks for each of the last 30 days on its own (the last 2 on a light refresh), for the shorter periods |
 | GitHub, `~` | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened. The detailed view marks the account `~` and adds a note; the simple view does not mark it | Pull requests and issues |
 | GitLab | `users/<id>/events` through `glab api`, paged | Pushes, comments, and merge requests, issues and work items opened, closed, merged or approved | A push is one commit, whatever it carries; an approval is a review; a merge request opened, merged or closed is a pull request; an issue or work item opened or closed is an issue; a comment is a comment |
 
@@ -138,6 +142,10 @@ scale = "auto"
 # legend). `v` in the pane cycles them.
 view = "detailed"
 
+# The period the kinds view opens with: "today", "7d", "30d" or "12mo". `p` in
+# the kinds view cycles them.
+period = "12mo"
+
 [github]
 # The GitHub host gh is logged into.
 host = "github.com"
@@ -162,10 +170,12 @@ A config error shows as a `!` line in the pane.
 | `F7`, or the **Contrib** pill | Show or hide the column, and focus it |
 | `r`, in the column | Refresh today's counts now |
 | `v`, in the column | Cycle the detailed, kinds and simple views, until thurbox restarts |
+| `p`, in the column | Cycle the kinds view's period: today, 7 days, 30 days, 12 months, until thurbox restarts |
 
-All three are in the command palette (`Ctrl+P`): **Contributions: show or
-hide**, **Contributions: refresh today's counts now** and **Contributions:
-cycle the detailed, kinds and simple views**.
+All four are in the command palette (`Ctrl+P`): **Contributions: show or
+hide**, **Contributions: refresh today's counts now**, **Contributions:
+cycle the detailed, kinds and simple views** and **Contributions: cycle the
+kinds period (today, 7 days, 30 days, 12 months)**.
 
 ## Refresh and cache
 
@@ -178,6 +188,10 @@ refresh in the background when one is due:
 | Full | the year is 4 hours old, or there is no cache | GitHub: the last 12 months. GitLab: the last 12 months on the first fetch, then from its last sync less 2 days |
 | Light | today is 15 minutes old | the last 2 days (GitLab from its last sync, less 2 days) |
 | `r` | the last light refresh is 2 minutes old | the same as light |
+
+The periods of the kinds view come from the cache: no period asks a forge
+again. A GitHub account cached before the periods existed gets a full refresh
+on its next light one, to fill in its last 30 days.
 
 A refresh that fails for one forge keeps that forge's previous counts and
 shows the error. The status line says when each was last updated, and shows a
@@ -197,8 +211,8 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 
 | Command | Proves |
 | --- | --- |
-| `tests/run.sh` | Config, GitLab and search paging, local-day bucketing, contribution kinds, merging refreshes, the colour scale, against recorded fixtures and a fake `gh`/`glab` |
-| `tests/e2e/render.sh` | The three views and the `v` cycle in a real thurbox at 40, 60 and 80 columns, and the totals, key bar and status line in a 14-row terminal, under a throwaway HOME |
+| `tests/run.sh` | Config, GitLab and search paging, local-day bucketing, contribution kinds and their periods, merging refreshes, the colour scale, against recorded fixtures and a fake `gh`/`glab` |
+| `tests/e2e/render.sh` | The three views, the `v` cycle and the `p` periods in a real thurbox at 40, 60 and 80 columns, and the totals, key bar and status line in a 14-row terminal, under a throwaway HOME |
 | `selene . && stylua --check .` | The Lua is sound and stays in the mod sandbox |
 | `uvx ruff@0.17.6 check . && uvx ruff@0.17.6 format --check .` | The Python is clean |
 | `tests/no-media.sh` | No picture or recording is committed: they ship as release assets |

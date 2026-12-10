@@ -278,6 +278,45 @@ class Kinds(Forge):
             self.out()["kinds"], "commits:402,prs:91,reviews:31,issues:10,comments:2,repos:1,private:2"
         )
 
+    def test_one_calendar_request_stores_a_month_of_kinds_by_day(self):
+        self.c.refresh("full", self.config())
+        entry = self.c.load()["forges"]["github:octocat"]
+        self.assertEqual(
+            entry["kind_days"],
+            {
+                "2026-03-02": {"commits": 5, "issues": 2},
+                "2026-03-09": {"commits": 500, "reviews": 20},
+                "2026-03-10": {"commits": 2, "prs": 1},
+            },
+        )
+        self.assertEqual(entry["kinds"]["commits"], 400)
+        calls = self.calls("gh api")
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0].count("contributionsCollection"), 2 + 30)
+
+    def test_a_light_refresh_asks_for_its_two_days_and_keeps_the_month(self):
+        config = self.config()
+        self.c.refresh("full", config)
+        cal = fixture("github-calendar.json")
+        cal["kind_days"]["2026-03-11"] = {"reviews": 3}
+        self.github(accounts=["octocat"], calendars={"octocat": cal})
+        self.c.today = lambda: dt.date(2026, 3, 11)
+        self.c.refresh("light", config)
+        self.assertEqual(self.calls("gh api")[-1].count("contributionsCollection"), 2 + 2)
+        kind_days = self.c.load()["forges"]["github:octocat"]["kind_days"]
+        self.assertEqual(kind_days["2026-03-11"], {"reviews": 3})
+        self.assertEqual(kind_days["2026-03-02"], {"commits": 5, "issues": 2})
+
+    def test_a_calendar_cache_without_kinds_by_day_gets_a_full_refresh(self):
+        config = self.config()
+        self.c.refresh("full", config)
+        cache = self.c.load()
+        cache["forges"]["github:octocat"].pop("kind_days")
+        self.c.save(cache)
+        self.c.refresh("light", config)
+        self.assertEqual(self.calls("gh api")[-1].count("contributionsCollection"), 2 + 30)
+        self.assertIn("2026-03-02", self.c.load()["forges"]["github:octocat"]["kind_days"])
+
     def forget_kinds(self):
         cache = self.c.load()
         for entry in cache["forges"].values():
@@ -304,6 +343,52 @@ class Kinds(Forge):
         self.c.refresh("light", self.config())
         self.assertEqual(
             self.out()["kinds"], "commits:0,prs:1,reviews:0,issues:2,comments:0,repos:0,private:0"
+        )
+
+
+class Periods(unittest.TestCase):
+    def setUp(self):
+        self.c = load_helper()
+        self.forges = {
+            "work": {
+                "kind_days": {
+                    "2025-03-09": {"commits": 100},
+                    "2025-03-11": {"commits": 1},
+                    "2026-02-08": {"prs": 2},
+                    "2026-02-10": {"prs": 3},
+                    "2026-03-04": {"reviews": 4},
+                    "2026-03-05": {"comments": 5},
+                    "2026-03-10": {"commits": 6},
+                    "2026-03-11": {"commits": 1000},
+                }
+            },
+            "github:octocat": {
+                "kinds": {"commits": 70, "issues": 7},
+                "kind_days": {"2026-03-09": {"commits": 8}, "2026-03-10": {"issues": 9}},
+            },
+        }
+
+    def kinds(self, days):
+        got = self.c.period_kinds(self.forges, TODAY, days)
+        return {k: n for k, n in got.items() if n}
+
+    def test_a_period_counts_its_last_days_up_to_today(self):
+        self.assertEqual(self.kinds(1), {"commits": 6, "issues": 9})
+        self.assertEqual(self.kinds(7), {"commits": 14, "issues": 9, "comments": 5, "reviews": 4})
+        self.assertEqual(self.kinds(30), {"commits": 14, "issues": 9, "comments": 5, "reviews": 4, "prs": 3})
+
+    def test_twelve_months_take_the_year_totals_where_a_forge_has_them(self):
+        self.assertEqual(
+            self.kinds(None), {"commits": 77, "issues": 7, "prs": 5, "reviews": 4, "comments": 5}
+        )
+
+    def test_render_prints_every_period_and_the_default(self):
+        out = self.c.render({"forges": self.forges}, TODAY, "auto", period="7d").splitlines()
+        self.assertIn("period\t7d", out)
+        self.assertIn("kinds_in\ttoday\tcommits:6,prs:0,reviews:0,issues:9,comments:0,repos:0,private:0", out)
+        self.assertIn("kinds\tcommits:77,prs:5,reviews:4,issues:7,comments:5,repos:0,private:0", out)
+        self.assertEqual(
+            [line.split("\t")[1] for line in out if line.startswith("kinds_in")], ["today", "7d", "30d"]
         )
 
 
@@ -337,6 +422,7 @@ class Config(unittest.TestCase):
             cfg,
             {
                 "view": "detailed",
+                "period": "12mo",
                 "github": {"host": "github.com", "accounts": "all"},
                 "gitlab": [],
                 "scale": "auto",
@@ -354,6 +440,13 @@ class Config(unittest.TestCase):
         self.assertEqual(self.c.parse_config({"view": "kinds"})["view"], "kinds")
         with self.assertRaises(self.c.ConfigError):
             self.c.parse_config({"view": "compact"})
+
+    def test_period_is_today_7d_30d_or_12mo(self):
+        self.assertEqual(self.c.parse_config({})["period"], "12mo")
+        for period in ("today", "7d", "30d", "12mo"):
+            self.assertEqual(self.c.parse_config({"period": period})["period"], period)
+        with self.assertRaises(self.c.ConfigError):
+            self.c.parse_config({"period": "week"})
 
     def test_gitlab_names_default_to_the_host_and_must_be_unique(self):
         cfg = self.c.parse_config({"gitlab": [{"host": HOST}]})

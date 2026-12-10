@@ -29,7 +29,14 @@ year = sum(calendar.values())
 kinds = {"prs": year // 4, "reviews": year // 9, "issues": year // 18, "repos": 6, "private": year // 12}
 kinds["commits"] = year - sum(kinds.values())
 write({"accounts": ["octocat", "hubot"]}, "gh", "state.json")
-write({"days": calendar, "kinds": kinds}, "gh", "calendar-octocat.json")
+kind_days = {}
+for back in range(30):
+    n = calendar.get(day(back), 0)
+    if n:
+        split = {"prs": n // 4, "reviews": n // 9, "issues": n // 18}
+        split["commits"] = n - sum(split.values())
+        kind_days[day(back)] = {k: v for k, v in split.items() if v}
+write({"days": calendar, "kinds": kinds, "kind_days": kind_days}, "gh", "calendar-octocat.json")
 write({"days": {}}, "gh", "calendar-hubot.json")
 search = [{"number": n, "created_at": f"{day(n * 9)}T12:00:00Z"} for n in range(12)]
 for item in search[::3]:
@@ -58,7 +65,8 @@ os.makedirs(os.path.dirname(config), exist_ok=True)
 with open(config, "w") as f:
     f.write(
         "scale = [1, 10, 50, 100, 200, 500]\n"
-        f'view = "{os.environ.get("VIEW", "detailed")}"\n\n'
+        f'view = "{os.environ.get("VIEW", "detailed")}"\n'
+        f'period = "{os.environ.get("PERIOD", "12mo")}"\n\n'
         '[github]\naccounts = "all"\n\n'
         '[[gitlab]]\nname = "work"\nhost = "gitlab.example.com"\n'
     )

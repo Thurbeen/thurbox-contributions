@@ -38,6 +38,8 @@ ISSUE_TARGETS = {"Issue", "WorkItem"}
 TARGET_ACTIONS = {"opened", "created", "closed", "accepted", "approved"}
 PUSH_ACTIONS = {"pushed to", "pushed new", "deleted"}
 VIEWS = ("detailed", "kinds", "simple")
+PERIODS = {"today": 1, "7d": 7, "30d": 30, "12mo": None}
+KIND_DAYS = 30
 KINDS = ("commits", "prs", "reviews", "issues", "comments", "repos", "private")
 GH_KIND_FIELDS = {
     "commits": "totalCommitContributions",
@@ -48,12 +50,21 @@ GH_KIND_FIELDS = {
     "private": "restrictedContributionsCount",
 }
 
-GH_QUERY = (
-    "query($from: DateTime!, $to: DateTime!, $since: DateTime!) { viewer { login"
-    " calendar: contributionsCollection(from: $from, to: $to) {"
-    " contributionCalendar { weeks { contributionDays { date contributionCount } } } }"
-    " kinds: contributionsCollection(from: $since, to: $to) { " + " ".join(GH_KIND_FIELDS.values()) + " } } }"
-)
+GH_FIELDS = " ".join(GH_KIND_FIELDS.values())
+
+
+def gh_query(windows):
+    per_day = "".join(
+        f' d{day.replace("-", "")}: contributionsCollection(from: "{a}", to: "{b}") {{ {GH_FIELDS} }}'
+        for day, a, b in windows
+    )
+    return (
+        "query($from: DateTime!, $to: DateTime!, $since: DateTime!) { viewer { login"
+        " calendar: contributionsCollection(from: $from, to: $to) {"
+        " contributionCalendar { weeks { contributionDays { date contributionCount } } } }"
+        f" kinds: contributionsCollection(from: $since, to: $to) {{ {GH_FIELDS} }}{per_day} }} }}"
+    )
+
 
 pause = time.sleep
 
@@ -114,8 +125,12 @@ def parse_config(raw):
     view = raw.get("view", "detailed")
     if view not in VIEWS:
         raise ConfigError('view must be "detailed", "kinds" or "simple"')
+    period = raw.get("period", "12mo")
+    if period not in PERIODS:
+        raise ConfigError('period must be "today", "7d", "30d" or "12mo"')
     return {
         "view": view,
+        "period": period,
         "github": {"host": github.get("host", "github.com"), "accounts": accounts},
         "gitlab": gitlab,
         "scale": parse_scale(raw.get("scale", "auto")),
@@ -245,8 +260,13 @@ def github_calendar(host, start, end, year_start, env):
     def stamp(day, at):
         return dt.datetime.combine(day, at, tz).isoformat()
 
+    first = max(start, end - dt.timedelta(days=KIND_DAYS - 1))
+    windows = [
+        (day.isoformat(), stamp(day, dt.time(0, 0)), stamp(day, dt.time(23, 59, 59)))
+        for day in (first + dt.timedelta(days=i) for i in range((end - first).days + 1))
+    ]
     raw = sh(
-        ["gh", "api", "--hostname", host, "graphql", "-f", "query=" + GH_QUERY]
+        ["gh", "api", "--hostname", host, "graphql", "-f", "query=" + gh_query(windows)]
         + ["-f", f"from={stamp(start, dt.time(0, 0))}", "-f", f"to={stamp(end, dt.time(23, 59, 59))}"]
         + ["-f", f"since={stamp(year_start, dt.time(0, 0))}"],
         env=env,
@@ -258,7 +278,14 @@ def github_calendar(host, start, end, year_start, env):
             if d["contributionCount"]:
                 days[d["date"]] = d["contributionCount"]
     kinds = {k: viewer["kinds"].get(field) or 0 for k, field in GH_KIND_FIELDS.items()}
-    return viewer["login"], days, kinds
+    kind_days = {}
+    for day, _, _ in windows:
+        counts = viewer.get("d" + day.replace("-", "")) or {}
+        bucket = {k: counts.get(field) or 0 for k, field in GH_KIND_FIELDS.items()}
+        bucket = {k: n for k, n in bucket.items() if n}
+        if bucket:
+            kind_days[day] = bucket
+    return viewer["login"], days, {"kinds": kinds, "kind_days": kind_days}
 
 
 def github_search_counts(host, login, start, env):
@@ -287,9 +314,9 @@ def github_counts(host, login, start, end, year_start, source="calendar or searc
     if source == "search":
         days, kind_days = github_search_counts(host, login, start, env)
         return login, days, {"kind_days": kind_days}, "search"
-    user, days, totals = github_calendar(host, start, end, year_start, env)
+    user, days, kinds = github_calendar(host, start, end, year_start, env)
     if days or source == "calendar":
-        return user, days, {"kinds": totals}, "calendar"
+        return user, days, kinds, "calendar"
     days, kind_days = github_search_counts(host, user, start, env)
     return user, days, {"kind_days": kind_days}, "search"
 
@@ -362,7 +389,7 @@ def refresh_locked(mode, config):
         cache["gh_error"] = str(exc)[:200]
     for login in logins:
         entry = forges.setdefault("github:" + login, {"kind": "github", "host": host, "days": {}})
-        has_kinds = "kinds" in entry or "kind_days" in entry
+        has_kinds = "kind_days" in entry
         light = mode == "light" and entry.get("synced_day") and has_kinds
         try:
             if light:
@@ -378,6 +405,9 @@ def refresh_locked(mode, config):
             entry.pop("kinds", None)
             entry.pop("kind_days", None)
             entry.update(kinds)
+            if source == "calendar":
+                cut = (end - dt.timedelta(days=KIND_DAYS - 1)).isoformat()
+                entry["kind_days"] = {d: c for d, c in entry["kind_days"].items() if d >= cut}
             entry.update(
                 user=user,
                 days=days,
@@ -514,7 +544,23 @@ def clean(text):
     return (text or "").replace("\t", " ").replace("\n", " ")
 
 
-def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed"):
+def period_kinds(forges, end, days):
+    first = window_start(end) if days is None else end - dt.timedelta(days=days - 1)
+    kinds = dict.fromkeys(KINDS, 0)
+    for entry in forges.values():
+        if days is None and "kinds" in entry:
+            counts = [entry["kinds"]]
+        else:
+            counts = [
+                c for d, c in entry.get("kind_days", {}).items() if first <= dt.date.fromisoformat(d) <= end
+            ]
+        for c in counts:
+            for k, n in c.items():
+                kinds[k] = kinds.get(k, 0) + n
+    return kinds
+
+
+def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed", period="12mo"):
     first = window_start(end)
     grid_start = first - dt.timedelta(days=first.weekday())
     span = (end - grid_start).days + 1
@@ -524,7 +570,6 @@ def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed")
     iso_end = end.isoformat()
 
     merged = [0] * span
-    kinds = dict.fromkeys(KINDS, 0)
     rows = []
     for key in sorted(forges, key=lambda k: (forges[k].get("kind") != "gitlab", k)):
         entry = forges[key]
@@ -539,12 +584,6 @@ def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed")
                     week += n
                 if d >= months[0]:
                     monthly[(d.year - months[0].year) * 12 + d.month - months[0].month] += n
-        for day, counts in entry.get("kind_days", {}).items():
-            if first <= dt.date.fromisoformat(day) <= end:
-                for k, n in counts.items():
-                    kinds[k] = kinds.get(k, 0) + n
-        for k, n in entry.get("kinds", {}).items():
-            kinds[k] = kinds.get(k, 0) + n
         status = "error" if entry.get("error") else ("ok" if entry.get("synced_at") else "pending")
         rows.append(
             [
@@ -596,8 +635,12 @@ def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed")
         f"streak\t{current}\t{longest}",
         f"busiest\t{busiest}\t{year[peak] if year else 0}",
         f"last7\t{','.join(last7)}",
-        f"kinds\t{','.join(f'{k}:{n}' for k, n in kinds.items())}",
+        f"period\t{period}",
     ]
+    for name, days in PERIODS.items():
+        kinds = period_kinds(forges, end, days)
+        line = ",".join(f"{k}:{n}" for k, n in kinds.items())
+        out.append(f"kinds\t{line}" if days is None else f"kinds_in\t{name}\t{line}")
     if cache.get("gh_error"):
         out.append(f"warn\tgh: {clean(cache['gh_error'])[:80]}")
     out += ["forge\t" + "\t".join(str(x) for x in r) for r in rows]
@@ -613,7 +656,7 @@ def show(force, config):
         if mode:
             start_background(mode)
             busy = True
-    print(render(cache, today(), config["scale"], mode, busy, config["view"]))
+    print(render(cache, today(), config["scale"], mode, busy, config["view"], config["period"]))
     return 0
 
 

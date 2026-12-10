@@ -20,6 +20,12 @@ local KINDS = {
   { key = "repos", name = "New repos", short = "Repos" },
   { key = "private", name = "Private", short = "Private" },
 }
+local PERIODS = {
+  { key = "today", label = "today" },
+  { key = "7d", label = "7 days" },
+  { key = "30d", label = "30 days" },
+  { key = "12mo", label = "12 months" },
+}
 local KIND_NAME_W = 13
 local DOT_BITS = { { 0x01, 0x02, 0x04, 0x40 }, { 0x08, 0x10, 0x20, 0x80 } }
 local RADAR_MIN_R = 6
@@ -36,6 +42,20 @@ local function view()
     end
   end
   return VIEWS[(first - 1 + (state.turns or 0)) % #VIEWS + 1]
+end
+
+local function period()
+  local first = #PERIODS
+  for i, item in ipairs(PERIODS) do
+    if held.data and held.data.period == item.key then
+      first = i
+    end
+  end
+  return PERIODS[(first - 1 + (state.period_turns or 0)) % #PERIODS + 1]
+end
+
+local function kinds_of(d)
+  return d.periods[period().key] or d.kinds
 end
 
 local function quote(s)
@@ -67,7 +87,7 @@ local function parse(out)
   if not out or not out:match("^v\t3\n") then
     return nil
   end
-  local d = { forges = {}, months = {}, last7 = {}, kinds = {} }
+  local d = { forges = {}, months = {}, last7 = {}, kinds = {}, periods = {} }
   for line in out:gmatch("[^\n]+") do
     local f = split(line)
     local k = f[1]
@@ -102,6 +122,12 @@ local function parse(out)
       for key, n in (f[2] or ""):gmatch("(%a+):(%d+)") do
         d.kinds[key] = tonumber(n)
       end
+    elseif k == "kinds_in" then
+      local counts = {}
+      for key, n in (f[3] or ""):gmatch("(%a+):(%d+)") do
+        counts[key] = tonumber(n)
+      end
+      d.periods[f[2] or ""] = counts
     elseif k == "warn" then
       d.warn = f[2]
     else
@@ -490,19 +516,26 @@ local function last7_lines(d, width, p)
   return lines
 end
 
+local function kinds_title(p)
+  return {
+    { { text = " Kinds · ", style = p.muted }, { text = period().label, style = p.strong } },
+  }
+end
+
 local function kinds_lines(d, width, p)
+  local counts = kinds_of(d)
   local sum, top = 0, 0
   for _, k in ipairs(KINDS) do
-    local n = d.kinds[k.key] or 0
+    local n = counts[k.key] or 0
     sum, top = sum + n, math.max(top, n)
   end
   if sum == 0 then
-    return { { { text = " No kinds in 12 months", style = p.muted } } }
+    return { { { text = " No contributions in " .. period().label, style = p.muted } } }
   end
   local bar_w = math.max(0, width - 3 - KIND_NAME_W - 12)
-  local lines = { { { text = " Kinds · 12 months", style = p.muted } } }
+  local lines = {}
   for _, k in ipairs(KINDS) do
-    local n = d.kinds[k.key] or 0
+    local n = counts[k.key] or 0
     if n > 0 then
       local share = n * 100 / sum
       local pct = share < 1 and "<1%" or (math.floor(share + 0.5) .. "%")
@@ -515,7 +548,7 @@ local function kinds_lines(d, width, p)
       }
     end
   end
-  if (d.kinds.private or 0) > 0 then
+  if (counts.private or 0) > 0 then
     lines[#lines + 1] = {
       {
         text = " Private: kind not shown",
@@ -559,9 +592,10 @@ local function kinds_summary_lines(d, width, p)
 end
 
 local function radar_axes(d)
+  local counts = kinds_of(d)
   local axes, top = {}, 0
   for _, k in ipairs(KINDS) do
-    local n = d.kinds[k.key] or 0
+    local n = counts[k.key] or 0
     if k.axis and (not k.optional or n > 0) then
       axes[#axes + 1] = { label = k.axis, n = n }
       top = math.max(top, n)
@@ -739,8 +773,20 @@ local function hint_line(width, p)
       next_view = VIEWS[i % #VIEWS + 1]
     end
   end
+  local hints = { { "v", next_view .. " view" } }
+  if view() == "kinds" then
+    local i = 1
+    for n, item in ipairs(PERIODS) do
+      if item.key == period().key then
+        i = n
+      end
+    end
+    hints[#hints + 1] = { "p", PERIODS[i % #PERIODS + 1].label }
+  end
+  hints[#hints + 1] = { "r", "refresh" }
+  hints[#hints + 1] = { "F7", "hide" }
   local spans, used = {}, 0
-  for _, hint in ipairs({ { "v", next_view .. " view" }, { "r", "refresh" }, { "F7", "hide" } }) do
+  for _, hint in ipairs(hints) do
     local w = text.width(" " .. hint[1] .. " " .. hint[2] .. " ")
     if used + w > width then
       break
@@ -842,6 +888,7 @@ local function body(ctx, now)
     sections = {
       { lines = header_lines(d, width, p, "12 months"), keep = true },
       { lines = { "" }, rank = 2 },
+      { lines = kinds_title(p), rank = 4 },
       { lines = radar, rank = 1 },
       { lines = #radar > 0 and { "" } or {}, rank = 2 },
       { lines = kinds_lines(d, width, p), rank = 3 },
@@ -945,6 +992,7 @@ local function render(ctx)
     tostring(animating and math.floor((ctx.elapsed or 0) * 8) or 0),
     tostring(run ~= nil),
     view(),
+    period().key,
   }, "|")
   if memo.key == key and memo.tree then
     return memo.tree
@@ -966,6 +1014,11 @@ local ACTIONS = {
   ["contributions.view"] = function()
     if held.data then
       state.turns = ((state.turns or 0) + 1) % #VIEWS
+    end
+  end,
+  ["contributions.period"] = function()
+    if held.data then
+      state.period_turns = ((state.period_turns or 0) + 1) % #PERIODS
     end
   end,
   ["contributions.refresh"] = function()
@@ -999,6 +1052,11 @@ return {
       action = "contributions.view",
       desc = "cycle the detailed, kinds and simple views",
     },
+    {
+      key = "p",
+      action = "contributions.period",
+      desc = "cycle the kinds view's period: today, 7 days, 30 days, 12 months",
+    },
   },
   commands = {
     { action = OPEN, desc = "Contributions: show or hide" },
@@ -1006,6 +1064,10 @@ return {
     {
       action = "contributions.view",
       desc = "Contributions: cycle the detailed, kinds and simple views",
+    },
+    {
+      action = "contributions.period",
+      desc = "Contributions: cycle the kinds period (today, 7 days, 30 days, 12 months)",
     },
   },
   render = render,
@@ -1034,6 +1096,10 @@ return {
     end
     if k == "v" then
       ACTIONS["contributions.view"]()
+      return true
+    end
+    if k == "p" then
+      ACTIONS["contributions.period"]()
       return true
     end
     return false
