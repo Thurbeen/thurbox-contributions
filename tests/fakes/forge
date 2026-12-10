@@ -7,6 +7,14 @@ import sys
 import urllib.parse
 
 ROOT = os.environ["FAKE_FORGE"]
+GH_KIND_FIELDS = {
+    "commits": "totalCommitContributions",
+    "prs": "totalPullRequestContributions",
+    "reviews": "totalPullRequestReviewContributions",
+    "issues": "totalIssueContributions",
+    "repos": "totalRepositoryContributions",
+    "private": "restrictedContributionsCount",
+}
 
 
 def read(*parts):
@@ -64,17 +72,19 @@ def gh(args):
         fail("HTTP 502: Bad Gateway")
     if rest[:2] == ["api", "graphql"]:
         first, last = opts["-f:from"][:10], opts["-f:to"][:10]
-        days = (read("gh", f"calendar-{login}.json") or {}).get("days", {})
+        calendar = read("gh", f"calendar-{login}.json") or {}
+        days = calendar.get("days", {})
         week = [{"date": d, "contributionCount": n} for d, n in sorted(days.items()) if first <= d <= last]
+        kinds = calendar.get("kinds", {})
+        totals = {field: kinds.get(kind, 0) for kind, field in GH_KIND_FIELDS.items()}
         print(
             json.dumps(
                 {
                     "data": {
                         "viewer": {
                             "login": login,
-                            "contributionsCollection": {
-                                "contributionCalendar": {"weeks": [{"contributionDays": week}]}
-                            },
+                            "calendar": {"contributionCalendar": {"weeks": [{"contributionDays": week}]}},
+                            "kinds": totals,
                         }
                     }
                 }

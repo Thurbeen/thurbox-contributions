@@ -1,7 +1,7 @@
 # contributions
 
 The user's contributions across GitHub and GitLab, as a 12-month heatmap with
-today's and this week's counts, in a side column.
+today's and this week's counts and the kinds of contribution, in a side column.
 
 ## What you see
 
@@ -9,11 +9,16 @@ A focusable pane in the `contrib` slot: a column right of the agent pane that
 takes 34% of the screen, between 30 and 59 columns wide. The detailed view
 shows the totals (today, this week, 12 months), the daily heatmap of the last
 12 months with today marked, the legend with each level's range, the current
-and best streak and the busiest day, a row per forge with a 12-month trend,
-and the last 7 days as bars. The simple view keeps the totals, heatmap, legend
-and status line. `v` switches them; the config's `view` picks the one it opens
-with. A forge that failed to fetch gets a `!` line. `F7` or the **Contrib**
-pill shows and hides the column, which starts hidden.
+and best streak and the busiest day, the 12-month count of each kind
+(commits, pull requests, reviews, issues, comments, new repositories,
+private), a row per forge with a 12-month trend, and the last 7 days as bars.
+The kinds view keeps the totals and shows a Braille spider graph of the kind
+mix with a row per kind: count, share and bar. The simple view keeps the
+totals, heatmap, legend and status line. A key bar above the status line names
+`v` (and the view it goes to), `r` and `F7`. `v` cycles detailed → kinds →
+simple; the config's `view` picks the one it opens with. A forge that failed
+to fetch gets a `!` line. `F7` or the **Contrib** pill shows and hides the
+column, which starts hidden.
 
 ## Interface
 
@@ -25,7 +30,8 @@ pill shows and hides the column, which starts hidden.
     `config.example.toml`. No file means every `gh` account on github.com and
     no GitLab.
   - GitHub, per account: `gh auth status --hostname <host>`, `gh auth token
-    --user <login>`, then the GraphQL `contributionsCollection` calendar. When
+    --user <login>`, then the GraphQL `contributionsCollection` calendar and
+    the 12-month totals per kind, in one call. When
     the calendar is empty, a search for issues and pull requests the account
     opened, marked `~` in the detailed view.
   - GitLab, per `[[gitlab]]` entry: `glab api --hostname <host> user` and
@@ -42,7 +48,8 @@ pill shows and hides the column, which starts hidden.
   `contributions.refresh` and `contributions.view`. No thurbox setting and no
   `user.*` event; the view it opens with is `view` in its own config file.
 - Keys: `F7` (global) shows or hides the column. While it is focused, `r`
-  refreshes today's counts and `v` switches the detailed and simple views.
+  refreshes today's counts and `v` cycles the detailed, kinds and simple
+  views.
 
 ## Setup
 

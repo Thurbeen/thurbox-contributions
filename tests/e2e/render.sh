@@ -10,21 +10,38 @@ render() {
 
     frame() { pane; }
     has() { frame | grep -Eq -- "$1"; }
+    heatmap=("less" "more" "▂ 1–9" "500\+" "Mo " "Su ")
+    kinds=("Kinds · 12 months" "Commits +[0-9]" "Pull requests +[0-9]" "Reviews +[0-9]" "Comments +[0-9]")
+    detailed=("v kinds view +r refresh" "12 mo [0-9]" "${heatmap[@]}" "Kinds Commits [0-9]" "PRs [0-9]" "Comments [0-9]" "Streak" "Busiest" "All forges" "Last 7 days"
+      "gh octocat" "~gh hubot" "~ estimate")
+    [ "$WIDTH" -ge 60 ] && detailed+=("12-mo trend")
+    spider=("v simple view +r refresh" "12 months 5,651" "${kinds[@]}" "⣿" "PRs" "Issues")
+    simple=("v detailed view +r refresh" "12 months 5,651" "${heatmap[@]}")
+    not_detailed=("Kinds · 12 months" "⣿")
+    not_kinds=("Streak" "Mo " "less" "All forges" "Last 7 days" "[0-9] wk")
+    not_simple=("Streak" "Kinds" "⣿" "All forges")
+    next_view() {
+      case "$1" in detailed) echo kinds ;; kinds) echo simple ;; *) echo detailed ;; esac
+    }
     expect() {
-      local view="$1" label
-      if [ "$view" = detailed ]; then label="12 mo [0-9]"; else label="12 months 5,651"; fi
-      for _ in $(seq 75); do has "$label" && break; sleep 0.2; done
-      for want in "Today" "Week" "$label" "less" "more" "Updated" "▂ 1–9" "500\+" "Mo " "Su "; do
-        has "$want" || die "no \"$want\" in the $view view at $WIDTH columns"
+      local view="$1" wants misses part
+      case "$view" in
+        detailed) wants=("${detailed[@]}") misses=("${not_detailed[@]}") ;;
+        kinds) wants=("${spider[@]}") misses=("${not_kinds[@]}") ;;
+        simple) wants=("${simple[@]}") misses=("${not_simple[@]}") ;;
+      esac
+      for _ in $(seq 75); do
+        ok=1
+        for part in "${wants[@]}"; do has "$part" || { ok=0; break; }; done
+        for part in "${misses[@]}"; do has "$part" && { ok=0; break; }; done
+        [ "$ok" = 1 ] && break
+        sleep 0.2
       done
-      local detailed=("Streak" "Busiest" "All forges" "Last 7 days" "gh octocat" "~gh hubot" "~ estimate")
-      [ "$WIDTH" -ge 60 ] && detailed+=("12-mo trend")
-      for part in "${detailed[@]}"; do
-        if [ "$view" = detailed ]; then
-          has "$part" || die "no \"$part\" in the detailed view at $WIDTH columns"
-        else
-          has "$part" && die "\"$part\" is drawn in the simple view at $WIDTH columns"
-        fi
+      for part in "Today" "Week" "Updated" "${wants[@]}"; do
+        has "$part" || die "no \"$part\" in the $view view at $WIDTH columns"
+      done
+      for part in "${misses[@]}"; do
+        has "$part" && die "\"$part\" is drawn in the $view view at $WIDTH columns"
       done
       has "needs the run capability" && die "the pane cannot run its helper"
       has " ! " && die "the pane shows an error at $WIDTH columns"
@@ -41,15 +58,35 @@ render() {
     wait_for "Contributions" "F7 did not show the pane"
     wait_for "Today [0-9]" "the pane drew no totals" 150
     sleep 1
-    other=simple
-    [ "$VIEW" = simple ] && other=detailed
-    expect "$VIEW"
-    send v
-    expect "$other"
-    send v
-    expect "$VIEW"
+    view="$VIEW"
+    for _ in 1 2 3; do
+      expect "$view"
+      send v
+      view="$(next_view "$view")"
+    done
+    expect "$view"
+  ' "$HERE"
+}
+
+short() {
+  env WIDTH=40 ROWS=14 bash -c '
+    set -euo pipefail
+    source "$0/lib.sh"
+    has() { pane | grep -Eq -- "$1"; }
+    start_thurbox
+    wait_for "F1" "thurbox did not start" 150
+    sleep 1
+    send F7
+    wait_for "Today [0-9]" "the pane drew no totals" 150
+    sleep 1
+    for part in "12 mo [0-9]" "v kinds view" "Updated"; do
+      has "$part" || die "no \"$part\" in a 14-row terminal"
+    done
+    log "PASS (detailed view, 14 rows)"
   ' "$HERE"
 }
 
 for width in ${WIDTHS:-40 60 80}; do render "$width" detailed; done
+short
 render 60 simple
+render 60 kinds

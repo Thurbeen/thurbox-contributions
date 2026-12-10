@@ -12,8 +12,8 @@ for tool in vhs ttyd ffmpeg tmux python3; do
 done
 
 shoot() {
-  local name="$1" width="$2" show="$3" toggle="${4:-0}"
-  env WIDTH="$width" SHOW="$show" TOGGLE="$toggle" NAME="$name" OUT="$OUT" bash -c '
+  local name="$1" width="$2" show="$3" view="${4:-detailed}"
+  env WIDTH="$width" SHOW="$show" VIEW_SHOT="$view" NAME="$name" OUT="$OUT" bash -c '
     set -euo pipefail
     source "$0/tests/e2e/lib.sh"
     start_thurbox
@@ -23,9 +23,13 @@ shoot() {
       send F7
       wait_for "Today [0-9]" "the pane drew no totals" 150
     fi
-    if [ "$TOGGLE" = 1 ]; then
+    if [ "$VIEW_SHOT" != detailed ]; then
       send v
-      wait_for "12 months [0-9]" "v did not switch to the simple view"
+      wait_for "Kinds · 12 months" "v did not switch to the kinds view"
+    fi
+    if [ "$VIEW_SHOT" = simple ]; then
+      send v
+      wait_for "less" "v did not switch to the simple view"
     fi
     tmux -L "$SCREEN" set -g status off && tmux -L "$SCREEN" set -g window-size latest
     tmux -L "$SCREEN" set -as terminal-features "*:RGB"
@@ -54,7 +58,8 @@ TAPE
 
 shoot before "" 0
 shoot after "" 1
-shoot simple "" 1 1
+shoot kinds "" 1 kinds
+shoot simple "" 1 simple
 shoot narrow 40 1
 shoot wide 80 1
 
@@ -64,7 +69,8 @@ STEPS=(
   "narrow|Detailed view, column 40 wide"
   "after|Detailed view, default width"
   "wide|Detailed view, column 80 wide"
-  "simple|v switches to the simple view"
+  "kinds|v switches to the kinds view: a spider graph of the mix"
+  "simple|v again: the simple view"
 )
 inputs=()
 filters=""
