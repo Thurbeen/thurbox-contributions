@@ -12,11 +12,11 @@ render() {
     has() { frame | grep -Eq -- "$1"; }
     heatmap=("less" "more" "▂ 1–9" "500\+" "Mo " "Su ")
     kinds=("Kinds · 12 months" "Commits +[0-9]" "Pull requests +[0-9]" "Reviews +[0-9]" "Comments +[0-9]")
-    detailed=("12 mo [0-9]" "${heatmap[@]}" "Kinds Commits [0-9]" "PRs [0-9]" "Comments [0-9]" "Streak" "Busiest" "All forges" "Last 7 days"
+    detailed=("v kinds view +r refresh" "12 mo [0-9]" "${heatmap[@]}" "Kinds Commits [0-9]" "PRs [0-9]" "Comments [0-9]" "Streak" "Busiest" "All forges" "Last 7 days"
       "gh octocat" "~gh hubot" "~ estimate")
     [ "$WIDTH" -ge 60 ] && detailed+=("12-mo trend")
-    spider=("12 months 5,651" "${kinds[@]}" "⣿" "PRs" "Issues")
-    simple=("12 months 5,651" "${heatmap[@]}")
+    spider=("v simple view +r refresh" "12 months 5,651" "${kinds[@]}" "⣿" "PRs" "Issues")
+    simple=("v detailed view +r refresh" "12 months 5,651" "${heatmap[@]}")
     not_detailed=("Kinds · 12 months" "⣿")
     not_kinds=("Streak" "Mo " "less" "All forges" "Last 7 days" "[0-9] wk")
     not_simple=("Streak" "Kinds" "⣿" "All forges")

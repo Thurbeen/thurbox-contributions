@@ -278,6 +278,34 @@ class Kinds(Forge):
             self.out()["kinds"], "commits:402,prs:91,reviews:31,issues:10,comments:2,repos:1,private:2"
         )
 
+    def forget_kinds(self):
+        cache = self.c.load()
+        for entry in cache["forges"].values():
+            entry.pop("kinds", None)
+            entry.pop("kind_days", None)
+        self.c.save(cache)
+
+    def test_a_cache_from_before_kinds_gets_the_whole_year_of_gitlab_kinds(self):
+        config = self.config(gitlab=[{"name": "work", "host": HOST}], github={"accounts": []})
+        self.c.refresh("full", config)
+        self.forget_kinds()
+        self.c.refresh("light", config)
+        out = self.out()
+        self.assertEqual(sum(int(k.split(":")[1]) for k in out["kinds"].split(",")), int(out["total"]))
+
+    def test_a_cache_from_before_kinds_gets_the_whole_year_of_search_kinds(self):
+        self.github(
+            accounts=["hubot"],
+            calendars={"hubot": {"days": {}}},
+            searches={"hubot": fixture("github-search.json")},
+        )
+        self.c.refresh("full", self.config())
+        self.forget_kinds()
+        self.c.refresh("light", self.config())
+        self.assertEqual(
+            self.out()["kinds"], "commits:0,prs:1,reviews:0,issues:2,comments:0,repos:0,private:0"
+        )
+
 
 class Scale(unittest.TestCase):
     def setUp(self):

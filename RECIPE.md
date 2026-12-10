@@ -14,9 +14,11 @@ and best streak and the busiest day, the 12-month count of each kind
 private), a row per forge with a 12-month trend, and the last 7 days as bars.
 The kinds view keeps the totals and shows a Braille spider graph of the kind
 mix with a row per kind: count, share and bar. The simple view keeps the
-totals, heatmap, legend and status line. `v` cycles detailed → kinds →
-simple; the config's `view` picks the one it opens with. A forge that failed to fetch gets a `!` line. `F7` or the **Contrib**
-pill shows and hides the column, which starts hidden.
+totals, heatmap, legend and status line. A key bar above the status line names
+`v` (and the view it goes to), `r` and `F7`. `v` cycles detailed → kinds →
+simple; the config's `view` picks the one it opens with. A forge that failed
+to fetch gets a `!` line. `F7` or the **Contrib** pill shows and hides the
+column, which starts hidden.
 
 ## Interface
 

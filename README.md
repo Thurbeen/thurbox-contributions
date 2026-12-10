@@ -36,6 +36,8 @@ The **detailed** view, from the top:
   week, 12 months, and a 12-month trend when the pane is 58 columns or wider.
   `~` marks an account whose counts are an estimate (below).
 - **Last 7 days**, as bars.
+- **The key bar**: `v` and the view it goes to next, `r` refresh and `F7`
+  hide, as many as fit. Every view has it.
 - **The status line**: when the counts were last updated, or a spinner while
   a refresh runs.
 
@@ -58,7 +60,8 @@ previous counts. When the pane is short, sections drop: in the detailed view
 the last 7 days first, then the legend, the blank lines, the streak line, the
 kinds, the heatmap and the forge table; in the kinds view the spider graph,
 then the blank lines, then the rows per kind; in the simple view the legend,
-the blank line, then the heatmap. The totals and the status line always stay.
+the blank line, then the heatmap. The totals, the key bar and the status line
+always stay.
 
 What counts, and the kind each contribution gets:
 
@@ -66,7 +69,7 @@ What counts, and the kind each contribution gets:
 | --- | --- | --- | --- |
 | GitHub | `contributionsCollection.contributionCalendar` through `gh api graphql` | What GitHub's own profile counts: commits, pull requests, issues, reviews | The same call's 12-month totals: commits, pull requests opened, reviews, issues opened, new repositories, and private contributions GitHub does not break down. They add up to the calendar |
 | GitHub, `~` | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened. The detailed view marks the account `~` and adds a note; the simple view does not mark it | Pull requests and issues |
-| GitLab | `users/<id>/events` through `glab api`, paged | Pushes, comments, and merge requests, issues and work items opened, closed, merged or approved | A push is one commit, whatever it carries; an approval is a review; a merge request opened, merged or closed is a pull request; a comment is a comment |
+| GitLab | `users/<id>/events` through `glab api`, paged | Pushes, comments, and merge requests, issues and work items opened, closed, merged or approved | A push is one commit, whatever it carries; an approval is a review; a merge request opened, merged or closed is a pull request; an issue or work item opened or closed is an issue; a comment is a comment |
 
 Days are your local days: GitLab timestamps are converted to the machine's
 time zone.

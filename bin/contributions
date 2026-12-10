@@ -283,15 +283,16 @@ def github_search_counts(host, login, start, env):
 
 
 def github_counts(host, login, start, end, source, year_start):
-    """source None: the calendar, or search when the calendar is empty for the whole range.
-    Returns the kinds as year totals from the calendar, or as days from search."""
+    """source None: the calendar, or search when the calendar is empty for the whole range."""
     env = gh_env(host, login)
     if source == "search":
-        return (login, *github_search_counts(host, login, start, env), "search")
-    user, days, kinds = github_calendar(host, start, end, year_start, env)
+        days, kind_days = github_search_counts(host, login, start, env)
+        return login, days, {"kind_days": kind_days}, "search"
+    user, days, totals = github_calendar(host, start, end, year_start, env)
     if days or source == "calendar":
-        return user, days, kinds, "calendar"
-    return (user, *github_search_counts(host, user, start, env), "search")
+        return user, days, {"kinds": totals}, "calendar"
+    days, kind_days = github_search_counts(host, user, start, env)
+    return user, days, {"kind_days": kind_days}, "search"
 
 
 def splice(old, fresh, cut):
@@ -333,7 +334,7 @@ def refresh_locked(mode, config):
             entry.update(kind="gitlab", host=g["host"], days={})
         last = entry.get("synced_day")
         seam = start
-        if last:
+        if last and "kind_days" in entry:
             seam = max(seam, dt.date.fromisoformat(last) - dt.timedelta(days=OVERLAP_DAYS))
         try:
             user, fresh, fresh_kinds = gitlab_counts(g["host"], seam - dt.timedelta(days=2))
@@ -362,19 +363,22 @@ def refresh_locked(mode, config):
         cache["gh_error"] = str(exc)[:200]
     for login in logins:
         entry = forges.setdefault("github:" + login, {"kind": "github", "host": host, "days": {}})
-        light = mode == "light" and entry.get("synced_day")
+        has_kinds = "kinds" in entry or "kind_days" in entry
+        light = mode == "light" and entry.get("synced_day") and has_kinds
         try:
             if light:
                 source = entry.get("source") or "calendar"
                 user, fresh, kinds, source = github_counts(host, login, recent, end, source, start)
                 days = splice(entry.get("days", {}), fresh, recent.isoformat())
-                if source == "search":
-                    kinds = splice(entry.get("kind_days", {}), kinds, recent.isoformat())
+                if "kind_days" in kinds:
+                    kinds["kind_days"] = splice(
+                        entry.get("kind_days", {}), kinds["kind_days"], recent.isoformat()
+                    )
             else:
                 user, days, kinds, source = github_counts(host, login, start, end, None, start)
             entry.pop("kinds", None)
             entry.pop("kind_days", None)
-            entry["kind_days" if source == "search" else "kinds"] = kinds
+            entry.update(kinds)
             entry.update(
                 user=user,
                 days=days,

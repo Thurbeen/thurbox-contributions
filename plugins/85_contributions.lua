@@ -497,7 +497,7 @@ local function kinds_lines(d, width, p)
     sum, top = sum + n, math.max(top, n)
   end
   if sum == 0 then
-    return {}
+    return { { { text = " No kinds yet: they come with the next full refresh", style = p.muted } } }
   end
   local bar_w = math.max(0, width - 3 - KIND_NAME_W - 12)
   local lines = { { { text = " Kinds · 12 months", style = p.muted } } }
@@ -518,7 +518,7 @@ local function kinds_lines(d, width, p)
   if (d.kinds.private or 0) > 0 then
     lines[#lines + 1] = {
       {
-        text = " Private: kind not shared by GitHub",
+        text = " Private: kind not shown",
         style = { fg = theme.muted, italic = true },
       },
     }
@@ -732,6 +732,33 @@ local function radar_lines(d, width, p)
   return lines
 end
 
+local function trailing_blank(lines)
+  if #lines > 0 then
+    lines[#lines + 1] = ""
+  end
+  return lines
+end
+
+local function hint_line(width, p)
+  local next_view = VIEWS[1]
+  for i, name in ipairs(VIEWS) do
+    if name == view() then
+      next_view = VIEWS[i % #VIEWS + 1]
+    end
+  end
+  local spans, used = {}, 0
+  for _, hint in ipairs({ { "v", next_view .. " view" }, { "r", "refresh" }, { "F7", "hide" } }) do
+    local w = text.width(" " .. hint[1] .. " " .. hint[2] .. " ")
+    if used + w > width then
+      break
+    end
+    spans[#spans + 1] = { text = " " .. hint[1], style = { fg = theme.text, bold = true } }
+    spans[#spans + 1] = { text = " " .. hint[2] .. " ", style = p.muted }
+    used = used + w
+  end
+  return spans
+end
+
 local function status_line(d, ctx, now, weeks, total_weeks, width, p)
   local parts
   if d.refreshing then
@@ -821,8 +848,7 @@ local function body(ctx, now)
     sections = {
       { lines = header_lines(d, width, p, "12 months"), keep = true },
       { lines = { "" }, rank = 2 },
-      { lines = radar_lines(d, width, p), rank = 1 },
-      { lines = { "" }, rank = 2 },
+      { lines = trailing_blank(radar_lines(d, width, p)), rank = 1 },
       { lines = kinds_lines(d, width, p), rank = 3 },
       { lines = errors, keep = true },
     }
@@ -847,15 +873,14 @@ local function body(ctx, now)
       { lines = { "" }, rank = 3 },
       { lines = highlight_lines(d, width, p), rank = 4 },
       { lines = { "" }, rank = 3 },
-      { lines = kinds_summary_lines(d, width, p), rank = 4.5 },
-      { lines = { "" }, rank = 3 },
+      { lines = trailing_blank(kinds_summary_lines(d, width, p)), rank = 4.5 },
       { lines = table_lines(d, width, p), rank = 6 },
       { lines = errors, keep = true },
       { lines = recent, rank = 1 },
     }
   end
   local function total()
-    local n = 1
+    local n = 2
     for _, s in ipairs(sections) do
       if not s.dropped then
         n = n + #s.lines
@@ -883,12 +908,13 @@ local function body(ctx, now)
       end
     end
   end
-  while #lines > math.max(0, height - 1) do
+  while #lines > math.max(0, height - 2) do
     lines[#lines] = nil
   end
-  while #lines < height - 1 do
+  while #lines < height - 2 do
     lines[#lines + 1] = ""
   end
+  lines[#lines + 1] = clip(hint_line(width, p), width)
   local shown_weeks = view() == "kinds" and 0 or weeks
   lines[#lines + 1] = clip(status_line(d, ctx, now, shown_weeks, total_weeks, width, p), width)
   return lines
