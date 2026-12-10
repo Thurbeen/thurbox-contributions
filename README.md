@@ -5,7 +5,7 @@ week and the last 12 months, a daily heatmap of the year, and in the detailed
 view streaks, a row per forge and the last 7 days. `v` switches to a simple
 view with only the totals and the heatmap.
 
-![Contributions in the Doom theme: the detailed view with totals, the daily heatmap with a glyph per level, the legend with its ranges, streaks, a row per forge and the last 7 days; then v switches to the simple view; then the detailed view at 40 and at 80 columns](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/demo.gif)
+![Contributions in the Doom theme on mock data: the detailed view, with totals, a daily heatmap, the legend, streaks, a row per forge and the last 7 days, shown at 40 columns, at its default width and at 80 columns, each captioned; then v switches to the simple view with only the totals, heatmap and legend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/demo.gif)
 
 The demo uses invented data from the end-to-end test and
 `scale = [1, 10, 50, 100, 200, 500]`.
