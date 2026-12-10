@@ -7,7 +7,7 @@ view streaks, the kinds of contribution, a row per forge and the last 7 days.
 requests, reviews and issues, and to a simple view with only the totals and
 the heatmap.
 
-![Contributions in the Doom theme on mock data: the detailed view, with totals, a daily heatmap, the legend, streaks, the kinds of contribution, a row per forge, the last 7 days and a key bar, shown at 40 columns, at its default width and at 80 columns, each captioned; then v switches to the kinds view with a Braille spider graph of commits, pull requests, reviews, issues and comments and a row per kind; then v again to the simple view with only the totals, heatmap and legend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/demo.gif)
+![Contributions in the Doom theme on mock data, one pane 60 columns wide, each step captioned: the detailed view with totals, a daily heatmap, the legend, streaks, the kinds of contribution, a row per forge and the last 7 days; v switches to the kinds view, a Braille spider graph of commits, pull requests, reviews, issues and comments over 12 months with a row per kind; p switches its period to today, then 7 days, then 30 days; v again shows the simple view with only the totals, heatmap and legend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/demo.gif)
 
 The demo uses invented data from the end-to-end test and
 `scale = [1, 10, 50, 100, 200, 500]`.
@@ -216,7 +216,7 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 | `selene . && stylua --check .` | The Lua is sound and stays in the mod sandbox |
 | `uvx ruff@0.17.6 check . && uvx ruff@0.17.6 format --check .` | The Python is clean |
 | `tests/no-media.sh` | No picture or recording is committed: they ship as release assets |
-| `demo/record.sh` | Records the release pictures and `demo.gif` with the Doom theme: the column at 40 columns, at its default width and at 80, then the kinds view and the simple view, each captioned and joined by a wipe. It tells tmux that the recorder shows true colour; without that, tmux cuts the theme to 256 colours and Doom comes out grey |
+| `demo/record.sh` | Records the release pictures and `demo.gif` with the Doom theme from one thurbox, the pane fixed at 60 columns: it types `v` and `p` to go detailed → kinds (12 months, today, 7 days, 30 days) → simple, crops each frame to the pane, captions it and joins them with a wipe. It tells tmux that the recorder shows true colour; without that, tmux cuts the theme to 256 colours and Doom comes out grey |
 
 `prek install` runs the lint and unit checks before each commit.
 
@@ -224,11 +224,10 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 
 | Before | After |
 | --- | --- |
-| ![thurbox without the column: no Contrib pill](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/before.png) | ![The detailed view at its default width](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/after.png) |
-| | ![The kinds view, after v: the spider graph and a row per kind](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/kinds.png) |
-| | ![The simple view, after v twice](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/simple.png) |
-| | ![The detailed view at 40 columns: the most recent weeks and the legend on two lines](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/narrow.png) |
-| | ![The detailed view at 80 columns: the whole year, centred, with the 12-month trend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/wide.png) |
+| ![thurbox without the column: no Contrib pill](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/before.png) | ![The detailed view at its default width](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/after.png) |
+| | ![The kinds view, after v: the spider graph and a row per kind over 12 months](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/view-kinds.png) |
+| | ![The kinds view after p twice: the same graph over 7 days](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/view-7d.png) |
+| | ![The simple view: totals, heatmap and legend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/view-simple.png) |
 
 They are release assets, recorded by `demo/record.sh` from the end-to-end
 fixtures. Nothing in them is real data.
