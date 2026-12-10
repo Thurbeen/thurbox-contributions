@@ -37,7 +37,7 @@ The **detailed** view, from the top:
   `~` marks an account whose counts are an estimate (below).
 - **Last 7 days**, as bars.
 - **The key bar**: `v` and the view it goes to next, `p` and the next period
-  in the kinds view, `r` refresh and `F7` hide, as many as fit. Every view has
+  (`today`, `7d`, `30d`, `12mo`) in the kinds view, `r` refresh and `F7` hide, as many as fit. Every view has
   it.
 - **The status line**: when the counts were last updated, or a spinner while
   a refresh runs.
@@ -170,7 +170,7 @@ A config error shows as a `!` line in the pane.
 | `F7`, or the **Contrib** pill | Show or hide the column, and focus it |
 | `r`, in the column | Refresh today's counts now |
 | `v`, in the column | Cycle the detailed, kinds and simple views, until thurbox restarts |
-| `p`, in the column | Cycle the kinds view's period: today, 7 days, 30 days, 12 months, until thurbox restarts |
+| `p`, in the column | Cycle the kinds view's period: today, 7 days, 30 days, 12 months, until thurbox restarts. Only the kinds view shows it |
 
 All four are in the command palette (`Ctrl+P`): **Contributions: show or
 hide**, **Contributions: refresh today's counts now**, **Contributions:
