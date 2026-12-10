@@ -13,9 +13,12 @@ and best streak and the busiest day, the 12-month count of each kind
 (commits, pull requests, reviews, issues, comments, new repositories,
 private), a row per forge with a 12-month trend, and the last 7 days as bars.
 The kinds view keeps the totals and shows a Braille spider graph of the kind
-mix with a row per kind: count, share and bar. The simple view keeps the
+mix with a row per kind: count, share and bar, over today, 7 days, 30 days or
+12 months, named in its title; `p` cycles the period and the config's
+`period` picks the first. The simple view keeps the
 totals, heatmap, legend and status line. A key bar above the status line names
-`v` (and the view it goes to), `r` and `F7`. `v` cycles detailed → kinds →
+`v` (and the view it goes to), `p` (and the next period, in the kinds view),
+`r` and `F7`. `v` cycles detailed → kinds →
 simple; the config's `view` picks the one it opens with. A forge that failed
 to fetch gets a `!` line. `F7` or the **Contrib** pill shows and hides the
 column, which starts hidden.
@@ -31,7 +34,8 @@ column, which starts hidden.
     no GitLab.
   - GitHub, per account: `gh auth status --hostname <host>`, `gh auth token
     --user <login>`, then the GraphQL `contributionsCollection` calendar and
-    the 12-month totals per kind, in one call. When
+    the 12-month totals per kind, and the kinds of each of the last 30 days
+    (2 on a light refresh), in one call. When
     the calendar is empty, a search for issues and pull requests the account
     opened, marked `~` in the detailed view.
   - GitLab, per `[[gitlab]]` entry: `glab api --hostname <host> user` and
@@ -45,11 +49,12 @@ column, which starts hidden.
   `$XDG_CACHE_HOME/thurbox-contributions/` (`~/.cache/thurbox-contributions/`).
 - Exposes: the `contrib` slot, filled by `layout/column.snippet`;
   `store["panels.contrib"]`; palette actions `contributions.toggle`,
-  `contributions.refresh` and `contributions.view`. No thurbox setting and no
-  `user.*` event; the view it opens with is `view` in its own config file.
+  `contributions.refresh`, `contributions.view` and `contributions.period`. No
+  thurbox setting and no `user.*` event; the view and period it opens with are
+  `view` and `period` in its own config file.
 - Keys: `F7` (global) shows or hides the column. While it is focused, `r`
-  refreshes today's counts and `v` cycles the detailed, kinds and simple
-  views.
+  refreshes today's counts, `v` cycles the detailed, kinds and simple
+  views and `p` cycles the kinds period.
 
 ## Setup
 

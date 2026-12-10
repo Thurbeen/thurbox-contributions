@@ -7,7 +7,7 @@ view streaks, the kinds of contribution, a row per forge and the last 7 days.
 requests, reviews and issues, and to a simple view with only the totals and
 the heatmap.
 
-![Contributions in the Doom theme on mock data: the detailed view, with totals, a daily heatmap, the legend, streaks, the kinds of contribution, a row per forge, the last 7 days and a key bar, shown at 40 columns, at its default width and at 80 columns, each captioned; then v switches to the kinds view with a Braille spider graph of commits, pull requests, reviews, issues and comments and a row per kind; then v again to the simple view with only the totals, heatmap and legend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/demo.gif)
+![Contributions in the Doom theme on mock data, one pane 60 columns wide, each step captioned: the detailed view with totals, a daily heatmap, the legend, streaks, the kinds of contribution, a row per forge and the last 7 days; v switches to the kinds view, a Braille spider graph of commits, pull requests, reviews, issues and comments over 12 months with a row per kind; p switches its period to today, then 7 days, then 30 days; v again shows the simple view with only the totals, heatmap and legend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/demo.gif)
 
 The demo uses invented data from the end-to-end test and
 `scale = [1, 10, 50, 100, 200, 500]`.
@@ -36,19 +36,23 @@ The **detailed** view, from the top:
   week, 12 months, and a 12-month trend when the pane is 58 columns or wider.
   `~` marks an account whose counts are an estimate (below).
 - **Last 7 days**, as bars.
-- **The key bar**: `v` and the view it goes to next, `r` refresh and `F7`
-  hide, as many as fit. Every view has it.
+- **The key bar**: `v` and the view it goes to next, `p` and the next period
+  (`today`, `7d`, `30d`, `12mo`) in the kinds view, `r` refresh and `F7` hide, as many as fit. Every view has
+  it.
 - **The status line**: when the counts were last updated, or a spinner while
   a refresh runs.
 
 The **kinds** view keeps the totals (as `12 months`) and adds:
 
-- **A spider graph** of the mix over 12 months, drawn in Braille dots: one
+- **The period**, in the title above the graph: today, 7 days, 30 days or 12
+  months, each ending today. `p` cycles them; `period` in the config picks the
+  one it opens with, `12mo` by default.
+- **A spider graph** of the mix over that period, drawn in Braille dots: one
   axis each for commits, pull requests (`PRs`), reviews and issues, and one
   for comments when there are any. The dotted frame is the busiest kind; each
   axis reaches out by the square root of its share of that, so small kinds
   stay visible.
-- **One row per kind**: its count, its share of the 12 months and a bar.
+- **One row per kind**: its count, its share of the period and a bar.
   Private contributions have no kind: GitHub counts them without saying what
   they were.
 
@@ -67,7 +71,7 @@ What counts, and the kind each contribution gets:
 
 | Forge | Source | Counted | Kinds |
 | --- | --- | --- | --- |
-| GitHub | `contributionsCollection.contributionCalendar` through `gh api graphql` | What GitHub's own profile counts: commits, pull requests, issues, reviews | The same call's 12-month totals: commits, pull requests opened, reviews, issues opened, new repositories, and private contributions GitHub does not break down. They add up to the calendar |
+| GitHub | `contributionsCollection.contributionCalendar` through `gh api graphql` | What GitHub's own profile counts: commits, pull requests, issues, reviews | The same call's 12-month totals: commits, pull requests opened, reviews, issues opened, new repositories, and private contributions GitHub does not break down. They add up to the calendar. The same call also asks for each of the last 30 days on its own (the last 2 on a light refresh), for the shorter periods |
 | GitHub, `~` | `search/issues?q=author:<login>`, when the calendar is empty for the whole year | Issues and pull requests the account opened. The detailed view marks the account `~` and adds a note; the simple view does not mark it | Pull requests and issues |
 | GitLab | `users/<id>/events` through `glab api`, paged | Pushes, comments, and merge requests, issues and work items opened, closed, merged or approved | A push is one commit, whatever it carries; an approval is a review; a merge request opened, merged or closed is a pull request; an issue or work item opened or closed is an issue; a comment is a comment |
 
@@ -138,6 +142,10 @@ scale = "auto"
 # legend). `v` in the pane cycles them.
 view = "detailed"
 
+# The period the kinds view opens with: "today", "7d", "30d" or "12mo". `p` in
+# the kinds view cycles them.
+period = "12mo"
+
 [github]
 # The GitHub host gh is logged into.
 host = "github.com"
@@ -162,10 +170,12 @@ A config error shows as a `!` line in the pane.
 | `F7`, or the **Contrib** pill | Show or hide the column, and focus it |
 | `r`, in the column | Refresh today's counts now |
 | `v`, in the column | Cycle the detailed, kinds and simple views, until thurbox restarts |
+| `p`, in the column | Cycle the kinds view's period: today, 7 days, 30 days, 12 months, until thurbox restarts. Only the kinds view shows it |
 
-All three are in the command palette (`Ctrl+P`): **Contributions: show or
-hide**, **Contributions: refresh today's counts now** and **Contributions:
-cycle the detailed, kinds and simple views**.
+All four are in the command palette (`Ctrl+P`): **Contributions: show or
+hide**, **Contributions: refresh today's counts now**, **Contributions:
+cycle the detailed, kinds and simple views** and **Contributions: cycle the
+kinds period (today, 7 days, 30 days, 12 months)**.
 
 ## Refresh and cache
 
@@ -178,6 +188,10 @@ refresh in the background when one is due:
 | Full | the year is 4 hours old, or there is no cache | GitHub: the last 12 months. GitLab: the last 12 months on the first fetch, then from its last sync less 2 days |
 | Light | today is 15 minutes old | the last 2 days (GitLab from its last sync, less 2 days) |
 | `r` | the last light refresh is 2 minutes old | the same as light |
+
+The periods of the kinds view come from the cache: no period asks a forge
+again. A GitHub account cached before the periods existed gets a full refresh
+on its next light one, to fill in its last 30 days.
 
 A refresh that fails for one forge keeps that forge's previous counts and
 shows the error. The status line says when each was last updated, and shows a
@@ -197,12 +211,12 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 
 | Command | Proves |
 | --- | --- |
-| `tests/run.sh` | Config, GitLab and search paging, local-day bucketing, contribution kinds, merging refreshes, the colour scale, against recorded fixtures and a fake `gh`/`glab` |
-| `tests/e2e/render.sh` | The three views and the `v` cycle in a real thurbox at 40, 60 and 80 columns, and the totals, key bar and status line in a 14-row terminal, under a throwaway HOME |
+| `tests/run.sh` | Config, GitLab and search paging, local-day bucketing, contribution kinds and their periods, merging refreshes, the colour scale, against recorded fixtures and a fake `gh`/`glab` |
+| `tests/e2e/render.sh` | The three views, the `v` cycle and the `p` periods in a real thurbox at 40, 60 and 80 columns, and the totals, key bar and status line in a 14-row terminal, under a throwaway HOME |
 | `selene . && stylua --check .` | The Lua is sound and stays in the mod sandbox |
 | `uvx ruff@0.17.6 check . && uvx ruff@0.17.6 format --check .` | The Python is clean |
 | `tests/no-media.sh` | No picture or recording is committed: they ship as release assets |
-| `demo/record.sh` | Records the release pictures and `demo.gif` with the Doom theme: the column at 40 columns, at its default width and at 80, then the kinds view and the simple view, each captioned and joined by a wipe. It tells tmux that the recorder shows true colour; without that, tmux cuts the theme to 256 colours and Doom comes out grey |
+| `demo/record.sh` | Records the release pictures and `demo.gif` with the Doom theme from one thurbox, the pane fixed at 60 columns: it types `v` and `p` to go detailed → kinds (12 months, today, 7 days, 30 days) → simple, crops each frame to the pane, captions it and joins them with a wipe. It tells tmux that the recorder shows true colour; without that, tmux cuts the theme to 256 colours and Doom comes out grey |
 
 `prek install` runs the lint and unit checks before each commit.
 
@@ -210,11 +224,10 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 
 | Before | After |
 | --- | --- |
-| ![thurbox without the column: no Contrib pill](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/before.png) | ![The detailed view at its default width](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/after.png) |
-| | ![The kinds view, after v: the spider graph and a row per kind](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/kinds.png) |
-| | ![The simple view, after v twice](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/simple.png) |
-| | ![The detailed view at 40 columns: the most recent weeks and the legend on two lines](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/narrow.png) |
-| | ![The detailed view at 80 columns: the whole year, centred, with the 12-month trend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/wide.png) |
+| ![thurbox without the column: no Contrib pill](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/before.png) | ![The detailed view at its default width](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/after.png) |
+| | ![The kinds view, after v: the spider graph and a row per kind over 12 months](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/view-kinds.png) |
+| | ![The kinds view after p twice: the same graph over 7 days](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/view-7d.png) |
+| | ![The simple view: totals, heatmap and legend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/view-simple.png) |
 
 They are release assets, recorded by `demo/record.sh` from the end-to-end
 fixtures. Nothing in them is real data.

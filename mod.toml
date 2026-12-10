@@ -1,6 +1,6 @@
 name = "contributions"
 description = "Your contributions across GitHub and GitLab: today, this week, a 12-month daily heatmap and a spider graph of their kinds, in a thurbox column"
-version = "v0.3.0"
+version = "v0.4.0"
 requires_thurbox = ">=3.42.6"
 pane = { source = "plugins/85_contributions.lua", path = "mods/85_contributions.lua" }
 
@@ -10,7 +10,7 @@ provides = []
 accepts = []
 
 [gallery]
-media = "https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/demo.gif"
-media_alt = "Contributions in the Doom theme on mock data: the detailed view, with totals, a daily heatmap, the legend, streaks, the kinds of contribution, a row per forge, the last 7 days and a key bar, shown at 40 columns, at its default width and at 80 columns, each captioned; then v switches to the kinds view with a Braille spider graph of commits, pull requests, reviews, issues and comments and a row per kind; then v again to the simple view with only the totals, heatmap and legend"
+media = "https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.4.0/demo.gif"
+media_alt = "Contributions in the Doom theme on mock data, one pane 60 columns wide, each step captioned: the detailed view with totals, a daily heatmap, the legend, streaks, the kinds of contribution, a row per forge and the last 7 days; v switches to the kinds view, a Braille spider graph of commits, pull requests, reviews, issues and comments over 12 months with a row per kind; p switches its period to today, then 7 days, then 30 days; v again shows the simple view with only the totals, heatmap and legend"
 platforms = ["Linux", "macOS"]
-notes = "Keys: F7 or the Contrib pill shows or hides the column; in it, v cycles the detailed, kinds and simple views and r refreshes today's counts. Declares the run capability (python3 3.11+, gh, glab). Needs a layout column (see the README), a config file for GitLab instances, and thurbox 3.42.6 or later."
+notes = "Keys: F7 or the Contrib pill shows or hides the column; in it, v cycles the detailed, kinds and simple views, p cycles the kinds period (today, 7 days, 30 days, 12 months) and r refreshes today's counts. Declares the run capability (python3 3.11+, gh, glab). Needs a layout column (see the README), a config file for GitLab instances, and thurbox 3.42.6 or later."

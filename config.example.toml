@@ -15,6 +15,10 @@ scale = "auto"
 # legend). `v` in the pane cycles them.
 view = "detailed"
 
+# The period the kinds view opens with: "today", "7d", "30d" or "12mo". `p` in
+# the kinds view cycles them.
+period = "12mo"
+
 [github]
 # The GitHub host gh is logged into.
 host = "github.com"
