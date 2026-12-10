@@ -838,11 +838,12 @@ local function body(ctx, now)
   local legend = weeks > 0 and shift(legend_lines(d, width - (indent and #indent or 0), p)) or {}
   local sections
   if view() == "kinds" then
+    local radar = radar_lines(d, width, p)
     sections = {
       { lines = header_lines(d, width, p, "12 months"), keep = true },
       { lines = { "" }, rank = 2 },
-      { lines = radar_lines(d, width, p), rank = 1 },
-      { lines = { "" }, rank = 2 },
+      { lines = radar, rank = 1 },
+      { lines = #radar > 0 and { "" } or {}, rank = 2 },
       { lines = kinds_lines(d, width, p), rank = 3 },
       { lines = errors, keep = true },
     }

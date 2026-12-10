@@ -68,6 +68,25 @@ render() {
   ' "$HERE"
 }
 
+short() {
+  env WIDTH=40 ROWS=14 bash -c '
+    set -euo pipefail
+    source "$0/lib.sh"
+    has() { pane | grep -Eq -- "$1"; }
+    start_thurbox
+    wait_for "F1" "thurbox did not start" 150
+    sleep 1
+    send F7
+    wait_for "Today [0-9]" "the pane drew no totals" 150
+    sleep 1
+    for part in "12 mo [0-9]" "v kinds view" "Updated"; do
+      has "$part" || die "no \"$part\" in a 14-row terminal"
+    done
+    log "PASS (detailed view, 14 rows)"
+  ' "$HERE"
+}
+
 for width in ${WIDTHS:-40 60 80}; do render "$width" detailed; done
+short
 render 60 simple
 render 60 kinds

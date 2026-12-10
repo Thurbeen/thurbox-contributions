@@ -198,7 +198,7 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 | Command | Proves |
 | --- | --- |
 | `tests/run.sh` | Config, GitLab and search paging, local-day bucketing, contribution kinds, merging refreshes, the colour scale, against recorded fixtures and a fake `gh`/`glab` |
-| `tests/e2e/render.sh` | The three views and the `v` cycle in a real thurbox at 40, 60 and 80 columns, under a throwaway HOME |
+| `tests/e2e/render.sh` | The three views and the `v` cycle in a real thurbox at 40, 60 and 80 columns, and the totals, key bar and status line in a 14-row terminal, under a throwaway HOME |
 | `selene . && stylua --check .` | The Lua is sound and stays in the mod sandbox |
 | `uvx ruff@0.17.6 check . && uvx ruff@0.17.6 format --check .` | The Python is clean |
 | `tests/no-media.sh` | No picture or recording is committed: they ship as release assets |
