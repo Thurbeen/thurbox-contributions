@@ -69,8 +69,8 @@ STEPS=(
   "narrow|Detailed view, column 40 wide"
   "after|Detailed view, default width"
   "wide|Detailed view, column 80 wide"
-  "kinds|v switches to the kinds view: a spider graph of the mix"
-  "simple|v again: the simple view"
+  "kinds|v switches to the kinds view, a spider graph of the mix"
+  "simple|v again, the simple view"
 )
 inputs=()
 filters=""

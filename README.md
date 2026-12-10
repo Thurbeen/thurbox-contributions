@@ -7,7 +7,7 @@ view streaks, the kinds of contribution, a row per forge and the last 7 days.
 requests, reviews and issues, and to a simple view with only the totals and
 the heatmap.
 
-![Contributions in the Doom theme on mock data: the detailed view, with totals, a daily heatmap, the legend, streaks, a row per forge and the last 7 days, shown at 40 columns, at its default width and at 80 columns, each captioned; then v switches to the simple view with only the totals, heatmap and legend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/demo.gif)
+![Contributions in the Doom theme on mock data: the detailed view, with totals, a daily heatmap, the legend, streaks, the kinds of contribution, a row per forge, the last 7 days and a key bar, shown at 40 columns, at its default width and at 80 columns, each captioned; then v switches to the kinds view with a Braille spider graph of commits, pull requests, reviews, issues and comments and a row per kind; then v again to the simple view with only the totals, heatmap and legend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/demo.gif)
 
 The demo uses invented data from the end-to-end test and
 `scale = [1, 10, 50, 100, 200, 500]`.
@@ -210,10 +210,11 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 
 | Before | After |
 | --- | --- |
-| ![thurbox without the column: no Contrib pill](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/before.png) | ![The detailed view at its default width](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/after.png) |
-| | ![The simple view, after v](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/simple.png) |
-| | ![The detailed view at 40 columns: the most recent weeks and the legend on two lines](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/narrow.png) |
-| | ![The detailed view at 80 columns: the whole year, centred, with the 12-month trend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.2.0/wide.png) |
+| ![thurbox without the column: no Contrib pill](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/before.png) | ![The detailed view at its default width](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/after.png) |
+| | ![The kinds view, after v: the spider graph and a row per kind](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/kinds.png) |
+| | ![The simple view, after v twice](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/simple.png) |
+| | ![The detailed view at 40 columns: the most recent weeks and the legend on two lines](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/narrow.png) |
+| | ![The detailed view at 80 columns: the whole year, centred, with the 12-month trend](https://github.com/Thurbeen/thurbox-contributions/releases/download/v0.3.0/wide.png) |
 
 They are release assets, recorded by `demo/record.sh` from the end-to-end
 fixtures. Nothing in them is real data.
