@@ -15,11 +15,11 @@ render() {
     detailed=("12 mo [0-9]" "${heatmap[@]}" "Kinds Commits [0-9]" "PRs [0-9]" "Comments [0-9]" "Streak" "Busiest" "All forges" "Last 7 days"
       "gh octocat" "~gh hubot" "~ estimate")
     [ "$WIDTH" -ge 60 ] && detailed+=("12-mo trend")
-    spider=("12 months 5,651" "${kinds[@]}" "[⠁-⣿]" "PRs" "Issues")
+    spider=("12 months 5,651" "${kinds[@]}" "⣿" "PRs" "Issues")
     simple=("12 months 5,651" "${heatmap[@]}")
-    not_detailed=("Kinds · 12 months" "[⠁-⣿]")
+    not_detailed=("Kinds · 12 months" "⣿")
     not_kinds=("Streak" "Mo " "less" "All forges" "Last 7 days" "[0-9] wk")
-    not_simple=("Streak" "Kinds" "[⠁-⣿]" "All forges")
+    not_simple=("Streak" "Kinds" "⣿" "All forges")
     next_view() {
       case "$1" in detailed) echo kinds ;; kinds) echo simple ;; *) echo detailed ;; esac
     }
