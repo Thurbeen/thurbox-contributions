@@ -497,7 +497,7 @@ local function kinds_lines(d, width, p)
     sum, top = sum + n, math.max(top, n)
   end
   if sum == 0 then
-    return { { { text = " No kinds yet: they come with the next full refresh", style = p.muted } } }
+    return { { { text = " No kinds in 12 months", style = p.muted } } }
   end
   local bar_w = math.max(0, width - 3 - KIND_NAME_W - 12)
   local lines = { { { text = " Kinds · 12 months", style = p.muted } } }
@@ -732,13 +732,6 @@ local function radar_lines(d, width, p)
   return lines
 end
 
-local function trailing_blank(lines)
-  if #lines > 0 then
-    lines[#lines + 1] = ""
-  end
-  return lines
-end
-
 local function hint_line(width, p)
   local next_view = VIEWS[1]
   for i, name in ipairs(VIEWS) do
@@ -848,7 +841,8 @@ local function body(ctx, now)
     sections = {
       { lines = header_lines(d, width, p, "12 months"), keep = true },
       { lines = { "" }, rank = 2 },
-      { lines = trailing_blank(radar_lines(d, width, p)), rank = 1 },
+      { lines = radar_lines(d, width, p), rank = 1 },
+      { lines = { "" }, rank = 2 },
       { lines = kinds_lines(d, width, p), rank = 3 },
       { lines = errors, keep = true },
     }
@@ -862,6 +856,7 @@ local function body(ctx, now)
     }
   else
     local recent = last7_lines(d, width, p)
+    local summary = kinds_summary_lines(d, width, p)
     if #recent > 0 then
       table.insert(recent, 1, "")
     end
@@ -873,14 +868,22 @@ local function body(ctx, now)
       { lines = { "" }, rank = 3 },
       { lines = highlight_lines(d, width, p), rank = 4 },
       { lines = { "" }, rank = 3 },
-      { lines = trailing_blank(kinds_summary_lines(d, width, p)), rank = 4.5 },
+      { lines = summary, rank = 4.5 },
+      { lines = #summary > 0 and { "" } or {}, rank = 3 },
       { lines = table_lines(d, width, p), rank = 6 },
       { lines = errors, keep = true },
       { lines = recent, rank = 1 },
     }
   end
+  local kept = 1
+  for _, s in ipairs(sections) do
+    if s.keep then
+      kept = kept + #s.lines
+    end
+  end
+  local footer = kept < height and 2 or 1
   local function total()
-    local n = 2
+    local n = footer
     for _, s in ipairs(sections) do
       if not s.dropped then
         n = n + #s.lines
@@ -908,13 +911,15 @@ local function body(ctx, now)
       end
     end
   end
-  while #lines > math.max(0, height - 2) do
+  while #lines > math.max(0, height - footer) do
     lines[#lines] = nil
   end
-  while #lines < height - 2 do
+  while #lines < height - footer do
     lines[#lines + 1] = ""
   end
-  lines[#lines + 1] = clip(hint_line(width, p), width)
+  if footer == 2 then
+    lines[#lines + 1] = clip(hint_line(width, p), width)
+  end
   local shown_weeks = view() == "kinds" and 0 or weeks
   lines[#lines + 1] = clip(status_line(d, ctx, now, shown_weeks, total_weeks, width, p), width)
   return lines

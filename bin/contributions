@@ -282,8 +282,7 @@ def github_search_counts(host, login, start, env):
     return days, kind_days
 
 
-def github_counts(host, login, start, end, source, year_start):
-    """source None: the calendar, or search when the calendar is empty for the whole range."""
+def github_counts(host, login, start, end, year_start, source="calendar or search"):
     env = gh_env(host, login)
     if source == "search":
         days, kind_days = github_search_counts(host, login, start, env)
@@ -368,14 +367,14 @@ def refresh_locked(mode, config):
         try:
             if light:
                 source = entry.get("source") or "calendar"
-                user, fresh, kinds, source = github_counts(host, login, recent, end, source, start)
+                user, fresh, kinds, source = github_counts(host, login, recent, end, start, source)
                 days = splice(entry.get("days", {}), fresh, recent.isoformat())
                 if "kind_days" in kinds:
                     kinds["kind_days"] = splice(
                         entry.get("kind_days", {}), kinds["kind_days"], recent.isoformat()
                     )
             else:
-                user, days, kinds, source = github_counts(host, login, start, end, None, start)
+                user, days, kinds, source = github_counts(host, login, start, end, start)
             entry.pop("kinds", None)
             entry.pop("kind_days", None)
             entry.update(kinds)

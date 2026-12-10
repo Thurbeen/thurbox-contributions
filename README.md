@@ -60,8 +60,8 @@ previous counts. When the pane is short, sections drop: in the detailed view
 the last 7 days first, then the legend, the blank lines, the streak line, the
 kinds, the heatmap and the forge table; in the kinds view the spider graph,
 then the blank lines, then the rows per kind; in the simple view the legend,
-the blank line, then the heatmap. The totals, the key bar and the status line
-always stay.
+the blank line, then the heatmap. The totals and the status line always stay,
+and so does the key bar while the pane has a row for it.
 
 What counts, and the kind each contribution gets:
 
