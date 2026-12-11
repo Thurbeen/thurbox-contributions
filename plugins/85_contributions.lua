@@ -66,9 +66,33 @@ local function quote(s)
 end
 
 local function script()
-  return "python3 -I "
+  local cmd = "python3 -I "
     .. quote((thurbox.ui_dir or ".") .. "/thurbox-contributions/bin/contributions")
     .. " show"
+  if state.forge then
+    cmd = cmd .. " --forge " .. quote(state.forge)
+  end
+  return cmd
+end
+
+local function keyed(key)
+  return state.forge and (key .. "@" .. state.forge) or key
+end
+
+local function next_forge(d)
+  local choices = d and d.choices or {}
+  if #choices < 2 then
+    return nil, false
+  end
+  if not d.filter then
+    return choices[1], true
+  end
+  for i, name in ipairs(choices) do
+    if name == d.filter then
+      return choices[i + 1], true
+    end
+  end
+  return choices[1], true
 end
 
 local function glyph(lvl, levels)
@@ -90,7 +114,7 @@ local function parse(out)
   if not out or not out:match("^v\t3\n") then
     return nil
   end
-  local d = { forges = {}, months = {}, last7 = {}, kinds = {}, periods = {} }
+  local d = { forges = {}, months = {}, last7 = {}, kinds = {}, periods = {}, choices = {} }
   for line in out:gmatch("[^\n]+") do
     local f = split(line)
     local k = f[1]
@@ -131,6 +155,10 @@ local function parse(out)
         counts[key] = tonumber(n)
       end
       d.periods[f[2] or ""] = counts
+    elseif k == "forges" then
+      for i = 2, #f do
+        d.choices[#d.choices + 1] = f[i]
+      end
     elseif k == "warn" then
       d.warn = f[2]
     else
@@ -141,6 +169,7 @@ local function parse(out)
     d[key] = tonumber(d[key]) or 0
   end
   d.refreshing = (d.refreshing or "") ~= "" and d.refreshing or nil
+  d.filter = (d.filter or "") ~= "" and d.filter or nil
   d.cells = d.cells or ""
   d.scale = d.scale or { 1 }
   return d
@@ -220,18 +249,22 @@ local function read_one(key)
 end
 
 local function read()
-  read_one(FORCE_KEY)
-  read_one(SHOW_KEY)
-  held.error = held.errors[SHOW_KEY] or held.errors[FORCE_KEY]
+  local show, force = keyed(SHOW_KEY), keyed(FORCE_KEY)
+  if held.key ~= show then
+    held.key, held.seen, held.errors = show, {}, {}
+  end
+  read_one(force)
+  read_one(show)
+  held.error = held.errors[show] or held.errors[force]
 end
 
 local function ask()
   local refreshing = held.data and held.data.refreshing
-  run(SHOW_KEY, script(), { machine = "local", ttl = refreshing and 10 or 60, timeout = 20 })
+  run(keyed(SHOW_KEY), script(), { machine = "local", ttl = refreshing and 10 or 60, timeout = 20 })
   if state.force then
     state.force = nil
     run(
-      FORCE_KEY,
+      keyed(FORCE_KEY),
       script() .. " --refresh",
       { machine = "local", ttl = 1, timeout = 20, refresh = true }
     )
@@ -475,7 +508,7 @@ local function table_lines(d, width, p)
   lines[#lines + 1] =
     { { text = " " .. string.rep("─", math.max(0, width - 2)), style = p.rule } }
   lines[#lines + 1] = row(
-    "All forges",
+    d.filter or "All forges",
     p.strong,
     { grouped(d.day), grouped(d.week), grouped(d.total) },
     { p.today, p.strong, p.strong },
@@ -769,7 +802,7 @@ local function radar_lines(d, width, p)
   return lines
 end
 
-local function hint_line(width, p)
+local function hint_line(d, width, p)
   local next_view = VIEWS[1]
   for i, name in ipairs(VIEWS) do
     if name == view() then
@@ -787,6 +820,10 @@ local function hint_line(width, p)
     hints[#hints + 1] = { "p", PERIODS[i % #PERIODS + 1].key }
   end
   hints[#hints + 1] = { "r", "refresh" }
+  local forge, many = next_forge(d)
+  if many then
+    hints[#hints + 1] = { "f", forge or "all" }
+  end
   hints[#hints + 1] = { "F7", "hide" }
   local spans, used = {}, 0
   for _, hint in ipairs(hints) do
@@ -969,7 +1006,7 @@ local function body(ctx, now)
     lines[#lines + 1] = ""
   end
   if footer == 2 then
-    lines[#lines + 1] = clip(hint_line(width, p), width)
+    lines[#lines + 1] = clip(hint_line(d, width, p), width)
   end
   local shown_weeks = view() == "kinds" and 0 or weeks
   lines[#lines + 1] = clip(status_line(d, ctx, now, shown_weeks, total_weeks, width, p), width)
@@ -996,6 +1033,7 @@ local function render(ctx)
     tostring(run ~= nil),
     view(),
     period().key,
+    tostring(state.forge),
   }, "|")
   if memo.key == key and memo.tree then
     return memo.tree
@@ -1009,7 +1047,8 @@ local function render(ctx)
   ---@type thurbox.TextNode
   local node = { type = "text", text = content }
   memo.key = key
-  memo.tree = ui.panel({ title = "Contributions", focused = ctx.focused, body = node })
+  local title = d and d.filter and ("Contributions · " .. d.filter) or "Contributions"
+  memo.tree = ui.panel({ title = title, focused = ctx.focused, body = node })
   return memo.tree
 end
 
@@ -1022,6 +1061,12 @@ local ACTIONS = {
   ["contributions.period"] = function()
     if held.data then
       state.period_turns = ((state.period_turns or 0) + 1) % #PERIODS
+    end
+  end,
+  ["contributions.forge"] = function()
+    local forge, many = next_forge(held.data)
+    if many then
+      state.forge = forge
     end
   end,
   ["contributions.refresh"] = function()
@@ -1060,6 +1105,11 @@ return {
       action = "contributions.period",
       desc = "cycle the kinds view's period: today, 7 days, 30 days, 12 months",
     },
+    {
+      key = "f",
+      action = "contributions.forge",
+      desc = "cycle the forge filter: all, then each forge",
+    },
   },
   commands = {
     { action = OPEN, desc = "Contributions: show or hide" },
@@ -1071,6 +1121,10 @@ return {
     {
       action = "contributions.period",
       desc = "Contributions: cycle the kinds period (today, 7 days, 30 days, 12 months)",
+    },
+    {
+      action = "contributions.forge",
+      desc = "Contributions: cycle the forge filter (all, then each forge)",
     },
   },
   render = render,
@@ -1103,6 +1157,10 @@ return {
     end
     if k == "p" then
       ACTIONS["contributions.period"]()
+      return true
+    end
+    if k == "f" then
+      ACTIONS["contributions.forge"]()
       return true
     end
     return false

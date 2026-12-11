@@ -18,7 +18,9 @@ mix with a row per kind: count, share and bar, over today, 7 days, 30 days or
 `period` picks the first. The simple view keeps the
 totals, heatmap, legend and status line. A key bar above the status line names
 `v` (and the view it goes to), `p` (and the next period, in the kinds view),
-`r` and `F7`. `v` cycles detailed → kinds →
+`r`, `f` (and the next forge filter) and `F7`. `f` cycles every forge, then
+each one (a GitLab name or the GitHub host); the title then reads
+`Contributions · NAME` and every count is that forge's. `v` cycles detailed → kinds →
 simple; the config's `view` picks the one it opens with. A forge that failed
 to fetch gets a `!` line. `F7` or the **Contrib** pill shows and hides the
 column, which starts hidden.
@@ -49,12 +51,13 @@ column, which starts hidden.
   `$XDG_CACHE_HOME/thurbox-contributions/` (`~/.cache/thurbox-contributions/`).
 - Exposes: the `contrib` slot, filled by `layout/column.snippet`;
   `store["panels.contrib"]`; palette actions `contributions.toggle`,
-  `contributions.refresh`, `contributions.view` and `contributions.period`. No
+  `contributions.refresh`, `contributions.view`, `contributions.period` and
+  `contributions.forge`. No
   thurbox setting and no `user.*` event; the view and period it opens with are
   `view` and `period` in its own config file.
 - Keys: `F7` (global) shows or hides the column. While it is focused, `r`
   refreshes today's counts, `v` cycles the detailed, kinds and simple
-  views and `p` cycles the kinds period.
+  views, `p` cycles the kinds period and `f` cycles the forge filter.
 
 ## Setup
 

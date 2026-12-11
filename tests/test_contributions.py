@@ -392,6 +392,92 @@ class Periods(unittest.TestCase):
         )
 
 
+class ForgeFilter(Forge):
+    def setUp(self):
+        super().setUp()
+        self.c.refresh("full", self.config(gitlab=[{"name": "work", "host": HOST}]))
+
+    def out(self, forge=None):
+        rendered = self.c.render(self.c.load(), TODAY, "auto", forge=forge)
+        return rendered.splitlines()
+
+    def fields(self, lines):
+        return dict(line.split("\t", 1) for line in lines if not line.startswith(("forge\t", "kinds_in\t")))
+
+    def test_the_choices_are_each_gitlab_name_and_the_github_host(self):
+        got = self.fields(self.out())
+        self.assertEqual(got["forges"], "work\tgithub.com")
+        self.assertEqual(got["filter"], "")
+
+    def test_a_filter_counts_only_that_forge(self):
+        whole = self.fields(self.out())
+        work = self.out("work")
+        github = self.out("github.com")
+        self.assertEqual(self.fields(work)["filter"], "work")
+        self.assertEqual(self.fields(github)["filter"], "github.com")
+        self.assertEqual(self.fields(github)["forges"], "work\tgithub.com")
+        self.assertEqual([line.split("\t")[1] for line in work if line.startswith("forge\t")], ["work"])
+        self.assertEqual(
+            [line.split("\t")[1] for line in github if line.startswith("forge\t")], ["gh octocat"]
+        )
+        for key in ("total", "week", "day"):
+            self.assertEqual(
+                int(self.fields(work)[key]) + int(self.fields(github)[key]), int(whole[key]), key
+            )
+        self.assertNotEqual(self.fields(work)["cells"], whole["cells"])
+        kinds = self.fields(github)["kinds"]
+        self.assertEqual(
+            sum(int(k.split(":")[1]) for k in kinds.split(",")), int(self.fields(github)["total"])
+        )
+
+    def test_no_filter_and_an_unknown_one_draw_every_forge(self):
+        self.assertEqual(self.out("gone.example.com"), self.out())
+
+    def warns(self, cache, forge=None):
+        return any(
+            line.startswith("warn\tgh:")
+            for line in self.c.render(cache, TODAY, "auto", forge=forge).splitlines()
+        )
+
+    def test_the_gh_warning_shows_unless_the_filter_leaves_github_out(self):
+        cache = self.c.load()
+        cache["gh_error"] = "You are not logged into any GitHub hosts"
+        self.assertTrue(self.warns(cache))
+        self.assertTrue(self.warns(cache, "github.com"))
+        self.assertFalse(self.warns(cache, "work"))
+        cache["forges"] = {k: e for k, e in cache["forges"].items() if e["kind"] == "gitlab"}
+        self.assertTrue(self.warns(cache))
+
+    def test_one_forge_is_one_choice(self):
+        cache = self.c.load()
+        cache["forges"] = {k: e for k, e in cache["forges"].items() if e["kind"] == "gitlab"}
+        got = self.fields(self.c.render(cache, TODAY, "auto").splitlines())
+        self.assertEqual(got["forges"], "work")
+
+    def test_a_gitlab_name_cannot_be_the_github_host(self):
+        with self.assertRaises(self.c.ConfigError):
+            self.config(github={"host": "git.example.com"}, gitlab=[{"host": "git.example.com"}])
+        with self.assertRaisesRegex(self.c.ConfigError, "is the GitHub host"):
+            self.config(gitlab=[{"name": "github.com", "host": HOST}])
+        off = self.config(github={"accounts": []}, gitlab=[{"name": "github.com", "host": HOST}])
+        self.assertEqual(off["gitlab"][0]["name"], "github.com")
+        with self.assertRaises(self.c.ConfigError):
+            self.config(github={"host": ["github.com"]})
+
+    def test_show_takes_the_filter_from_its_arguments(self):
+        path = os.path.join(self.root, "config.toml")
+        with open(path, "w") as f:
+            f.write(f'[[gitlab]]\nname = "work"\nhost = "{HOST}"\n')
+        os.environ["THURBOX_CONTRIBUTIONS_CONFIG"] = path
+        self.addCleanup(os.environ.pop, "THURBOX_CONTRIBUTIONS_CONFIG", None)
+        self.c.start_background = lambda _mode: None
+        printed = []
+        self.c.print = printed.append
+        self.addCleanup(delattr, self.c, "print")
+        self.assertEqual(self.c.main(["contributions", "show", "--forge", "work"]), 0)
+        self.assertIn("filter\twork", printed[0].splitlines())
+
+
 class Scale(unittest.TestCase):
     def setUp(self):
         self.c = load_helper()

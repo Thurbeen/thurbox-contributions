@@ -37,8 +37,8 @@ The **detailed** view, from the top:
   `~` marks an account whose counts are an estimate (below).
 - **Last 7 days**, as bars.
 - **The key bar**: `v` and the view it goes to next, `p` and the next period
-  (`today`, `7d`, `30d`, `12mo`) in the kinds view, `r` refresh and `F7` hide, as many as fit. Every view has
-  it.
+  (`today`, `7d`, `30d`, `12mo`) in the kinds view, `r` refresh, `f` and the
+  next forge filter, and `F7` hide, as many as fit. Every view has it.
 - **The status line**: when the counts were last updated, or a spinner while
   a refresh runs.
 
@@ -58,6 +58,13 @@ The **kinds** view keeps the totals (as `12 months`) and adds:
 
 The **simple** view keeps the totals (as `12 months`), the heatmap, the legend
 and the status line.
+
+**The forge filter**: `f` cycles every forge, then each one on its own: each
+GitLab instance by its name, and the GitHub host with all its accounts. Under a
+filter, every view counts only that forge, the panel title reads
+`Contributions · NAME` and the total row takes the forge's name. The filter
+lasts until thurbox restarts; `f` past the last forge shows every forge again.
+With one forge configured there is nothing to filter and `f` is not shown.
 
 A forge whose last fetch failed gets a `!` line with the error; it keeps its
 previous counts. When the pane is short, sections drop: in the detailed view
@@ -154,7 +161,8 @@ host = "github.com"
 accounts = "all"
 
 # One table per GitLab instance glab is logged into. `name` labels it in error
-# lines and defaults to the host.
+# lines and the forge filter, defaults to the host, and must differ from the
+# GitHub host while GitHub is on.
 # [[gitlab]]
 # name = "work"
 # host = "gitlab.example.com"
@@ -171,11 +179,13 @@ A config error shows as a `!` line in the pane.
 | `r`, in the column | Refresh today's counts now |
 | `v`, in the column | Cycle the detailed, kinds and simple views, until thurbox restarts |
 | `p`, in the column | Cycle the kinds view's period: today, 7 days, 30 days, 12 months, until thurbox restarts. Only the kinds view shows it |
+| `f`, in the column | Cycle the forge filter: every forge, then each one, until thurbox restarts |
 
-All four are in the command palette (`Ctrl+P`): **Contributions: show or
+All five are in the command palette (`Ctrl+P`): **Contributions: show or
 hide**, **Contributions: refresh today's counts now**, **Contributions:
-cycle the detailed, kinds and simple views** and **Contributions: cycle the
-kinds period (today, 7 days, 30 days, 12 months)**.
+cycle the detailed, kinds and simple views**, **Contributions: cycle the
+kinds period (today, 7 days, 30 days, 12 months)** and **Contributions: cycle
+the forge filter (all, then each forge)**.
 
 ## Refresh and cache
 
@@ -203,6 +213,7 @@ From a shell:
 
 ```sh
 bin/contributions show            # what the pane reads
+bin/contributions show --forge work # the same, of one forge
 bin/contributions refresh full    # fetch now, in the foreground
 bin/contributions days 2026-03-09 # each forge's cached count for a day
 ```
@@ -212,7 +223,7 @@ bin/contributions days 2026-03-09 # each forge's cached count for a day
 | Command | Proves |
 | --- | --- |
 | `tests/run.sh` | Config, GitLab and search paging, local-day bucketing, contribution kinds and their periods, merging refreshes, the colour scale, against recorded fixtures and a fake `gh`/`glab` |
-| `tests/e2e/render.sh` | The three views, the `v` cycle and the `p` periods in a real thurbox at 40, 60 and 80 columns, and the totals, key bar and status line in a 14-row terminal, under a throwaway HOME |
+| `tests/e2e/render.sh` | The three views, the `v` cycle, the `p` periods and the `f` forge filter in a real thurbox at 40, 60 and 80 columns, and the totals, key bar and status line in a 14-row terminal, under a throwaway HOME |
 | `selene . && stylua --check .` | The Lua is sound and stays in the mod sandbox |
 | `uvx ruff@0.17.6 check . && uvx ruff@0.17.6 format --check .` | The Python is clean |
 | `tests/no-media.sh` | No picture or recording is committed: they ship as release assets |
