@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Daily contribution counts across GitLab and GitHub, cached for a thurbox pane.
 
-  contributions show [--refresh]      print the cached grid at once; start a background
+  contributions show [--refresh] [--forge NAME]
+                                      print the cached grid at once, of one forge
+                                      (a GitLab name or the GitHub host) or all; start a background
                                       refresh when one is due: light (the last 2 days)
                                       every 15 min, full (the year) every 4 h;
                                       --refresh shortens the light gap to 2 min
@@ -542,6 +544,16 @@ def clean(text):
     return (text or "").replace("\t", " ").replace("\n", " ")
 
 
+def group(key, entry):
+    if entry.get("kind") == "github":
+        return clean(entry.get("host") or "github.com")
+    return clean(key)
+
+
+def ordered(forges):
+    return sorted(forges, key=lambda k: (forges[k].get("kind") != "gitlab", k))
+
+
 def period_kinds(forges, end, days):
     first = window_start(end) if days is None else end - dt.timedelta(days=days - 1)
     kinds = dict.fromkeys(KINDS, 0)
@@ -558,18 +570,21 @@ def period_kinds(forges, end, days):
     return kinds
 
 
-def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed", period="12mo"):
+def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed", period="12mo", forge=None):
     first = window_start(end)
     grid_start = first - dt.timedelta(days=first.weekday())
     span = (end - grid_start).days + 1
     week_start = end - dt.timedelta(days=end.weekday())
-    forges = cache.get("forges", {})
+    every = cache.get("forges", {})
+    choices = list(dict.fromkeys(group(k, every[k]) for k in ordered(every)))
+    forge = forge if forge in choices else ""
+    forges = {k: e for k, e in every.items() if not forge or group(k, e) == forge}
     months = month_starts(end)
     iso_end = end.isoformat()
 
     merged = [0] * span
     rows = []
-    for key in sorted(forges, key=lambda k: (forges[k].get("kind") != "gitlab", k)):
+    for key in ordered(forges):
         entry = forges[key]
         total = week = 0
         monthly = [0] * 12
@@ -634,18 +649,20 @@ def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed",
         f"busiest\t{busiest}\t{year[peak] if year else 0}",
         f"last7\t{','.join(last7)}",
         f"period\t{period}",
+        "\t".join(["forges", *choices]),
+        f"filter\t{forge}",
     ]
     for name, days in PERIODS.items():
         kinds = period_kinds(forges, end, days)
         line = ",".join(f"{k}:{n}" for k, n in kinds.items())
         out.append(f"kinds\t{line}" if days is None else f"kinds_in\t{name}\t{line}")
-    if cache.get("gh_error"):
+    if cache.get("gh_error") and any(e.get("kind") == "github" for e in forges.values()):
         out.append(f"warn\tgh: {clean(cache['gh_error'])[:80]}")
     out += ["forge\t" + "\t".join(str(x) for x in r) for r in rows]
     return "\n".join(out)
 
 
-def show(force, config):
+def show(force, config, forge=None):
     cache = load()
     busy = refreshing()
     mode = cache.get("refresh_mode") if busy else None
@@ -654,7 +671,7 @@ def show(force, config):
         if mode:
             start_background(mode)
             busy = True
-    print(render(cache, today(), config["scale"], mode, busy, config["view"], config["period"]))
+    print(render(cache, today(), config["scale"], mode, busy, config["view"], config["period"], forge))
     return 0
 
 
@@ -679,7 +696,8 @@ def main(argv):
         print(f"config: {exc}", file=sys.stderr)
         return 1
     if cmd == "show":
-        return show("--refresh" in argv, config)
+        forge = argv[argv.index("--forge") + 1] if "--forge" in argv[:-1] else None
+        return show("--refresh" in argv, config, forge)
     mode = argv[2] if len(argv) > 2 and argv[2] in ("full", "light") else "full"
     return refresh(mode, config)
 

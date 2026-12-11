@@ -78,6 +78,33 @@ render() {
       log "PASS (kinds periods from ${labels[$at]}, $WIDTH columns: commits ${got[today]} / ${got[7 days]} / ${got[30 days]} / ${got[12 months]})"
     }
 
+    year() { frame | grep -oE "12 mo [0-9,]+" | head -1 | sed "s/^12 mo //" | tr -dc 0-9; }
+    filters() {
+      local all name next n sum=0
+      all="$(year)"
+      for step in "work github.com" "github.com all" "all work"; do
+        read -r name next <<<"$step"
+        send f
+        if [ "$name" = all ]; then
+          for _ in $(seq 75); do has "Contributions [─━]" && break; sleep 0.2; done
+          has "Contributions [─━]" || die "f did not go back to every forge at $WIDTH columns"
+          has "All forges" || die "no All forges row after the filter at $WIDTH columns"
+        else
+          for _ in $(seq 75); do has "Contributions · $name\b" && break; sleep 0.2; done
+          has "Contributions · $name\b" || die "f did not filter on $name at $WIDTH columns"
+          has "All forges" && die "the All forges row is drawn under the $name filter"
+          if [ -n "${SHOTS:-}" ]; then frame >"$SHOTS/forge-$name-$WIDTH.txt"; fi
+        fi
+        has "r refresh +f $next\b" || die "the key bar does not name f $next after $name at $WIDTH columns"
+        n="$(year)"
+        [ -n "$n" ] || die "no 12-month count under the $name filter"
+        [ "$name" = all ] && { [ "$n" = "$all" ] || die "the total is $n, not $all, without a filter"; }
+        [ "$name" = all ] || { [ "$n" -lt "$all" ] || die "the $name filter keeps the total of every forge"; sum=$((sum + n)); }
+      done
+      [ "$sum" = "$all" ] || die "the forges add up to $sum, not $all"
+      log "PASS (forge filter, $WIDTH columns: work + github.com = $all)"
+    }
+
     start_thurbox
     wait_for "F1" "thurbox did not start" 150
     sleep 1
@@ -89,6 +116,7 @@ render() {
     for _ in 1 2 3; do
       expect "$view"
       [ "$view" = kinds ] && periods
+      [ "$view" = detailed ] && [ "$WIDTH" = 60 ] && filters
       send v
       view="$(next_view "$view")"
     done
