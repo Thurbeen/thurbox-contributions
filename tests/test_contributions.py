@@ -459,6 +459,12 @@ class ForgeFilter(Forge):
             self.config(gitlab=[{"name": "github.com", "host": HOST}])
         with self.assertRaises(self.c.ConfigError):
             self.config(github={"host": "git.example.com"}, gitlab=[{"host": "git.example.com"}])
+        with self.assertRaisesRegex(self.c.ConfigError, "is the GitHub host"):
+            self.config(gitlab=[{"name": "github.com", "host": HOST}])
+        off = self.config(github={"accounts": []}, gitlab=[{"name": "github.com", "host": HOST}])
+        self.assertEqual(off["gitlab"][0]["name"], "github.com")
+        with self.assertRaises(self.c.ConfigError):
+            self.config(github={"host": ["github.com"]})
 
     def test_show_takes_the_filter_from_its_arguments(self):
         path = os.path.join(self.root, "config.toml")

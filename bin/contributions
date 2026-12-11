@@ -115,12 +115,16 @@ def parse_config(raw):
     ):
         raise ConfigError('github.accounts must be "all" or a list of logins')
     host = github.get("host", "github.com")
+    if not isinstance(host, str) or not host:
+        raise ConfigError("github.host must be a host name")
     gitlab = []
-    seen = {host}
+    seen = set()
     for g in raw.get("gitlab", []):
         if not isinstance(g, dict) or not isinstance(g.get("host"), str) or not g["host"]:
             raise ConfigError("each [[gitlab]] needs a host")
         name = g.get("name") or g["host"]
+        if name == host and accounts != []:
+            raise ConfigError(f"gitlab name {name!r} is the GitHub host; give it another name")
         if not isinstance(name, str) or name.startswith("github:") or name in seen:
             raise ConfigError(f"gitlab name {name!r} is invalid or used twice")
         seen.add(name)
