@@ -162,7 +162,7 @@ accounts = "all"
 
 # One table per GitLab instance glab is logged into. `name` labels it in error
 # lines and the forge filter, defaults to the host, and must differ from the
-# GitHub host.
+# GitHub host while GitHub is on.
 # [[gitlab]]
 # name = "work"
 # host = "gitlab.example.com"

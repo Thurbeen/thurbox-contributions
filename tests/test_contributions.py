@@ -456,8 +456,6 @@ class ForgeFilter(Forge):
 
     def test_a_gitlab_name_cannot_be_the_github_host(self):
         with self.assertRaises(self.c.ConfigError):
-            self.config(gitlab=[{"name": "github.com", "host": HOST}])
-        with self.assertRaises(self.c.ConfigError):
             self.config(github={"host": "git.example.com"}, gitlab=[{"host": "git.example.com"}])
         with self.assertRaisesRegex(self.c.ConfigError, "is the GitHub host"):
             self.config(gitlab=[{"name": "github.com", "host": HOST}])
