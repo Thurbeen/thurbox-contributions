@@ -84,11 +84,11 @@ local function next_forge(d)
   if #choices < 2 then
     return nil, false
   end
-  if not state.forge then
+  if not d.filter then
     return choices[1], true
   end
   for i, name in ipairs(choices) do
-    if name == state.forge then
+    if name == d.filter then
       return choices[i + 1], true
     end
   end

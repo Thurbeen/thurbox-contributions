@@ -433,6 +433,33 @@ class ForgeFilter(Forge):
     def test_no_filter_and_an_unknown_one_draw_every_forge(self):
         self.assertEqual(self.out("gone.example.com"), self.out())
 
+    def warns(self, cache, forge=None):
+        return any(
+            line.startswith("warn\tgh:")
+            for line in self.c.render(cache, TODAY, "auto", forge=forge).splitlines()
+        )
+
+    def test_the_gh_warning_shows_unless_the_filter_leaves_github_out(self):
+        cache = self.c.load()
+        cache["gh_error"] = "You are not logged into any GitHub hosts"
+        self.assertTrue(self.warns(cache))
+        self.assertTrue(self.warns(cache, "github.com"))
+        self.assertFalse(self.warns(cache, "work"))
+        cache["forges"] = {k: e for k, e in cache["forges"].items() if e["kind"] == "gitlab"}
+        self.assertTrue(self.warns(cache))
+
+    def test_one_forge_is_one_choice(self):
+        cache = self.c.load()
+        cache["forges"] = {k: e for k, e in cache["forges"].items() if e["kind"] == "gitlab"}
+        got = self.fields(self.c.render(cache, TODAY, "auto").splitlines())
+        self.assertEqual(got["forges"], "work")
+
+    def test_a_gitlab_name_cannot_be_the_github_host(self):
+        with self.assertRaises(self.c.ConfigError):
+            self.config(gitlab=[{"name": "github.com", "host": HOST}])
+        with self.assertRaises(self.c.ConfigError):
+            self.config(github={"host": "git.example.com"}, gitlab=[{"host": "git.example.com"}])
+
     def test_show_takes_the_filter_from_its_arguments(self):
         path = os.path.join(self.root, "config.toml")
         with open(path, "w") as f:

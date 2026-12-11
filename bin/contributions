@@ -114,8 +114,9 @@ def parse_config(raw):
         isinstance(accounts, list) and all(isinstance(a, str) and a for a in accounts)
     ):
         raise ConfigError('github.accounts must be "all" or a list of logins')
+    host = github.get("host", "github.com")
     gitlab = []
-    seen = set()
+    seen = {host}
     for g in raw.get("gitlab", []):
         if not isinstance(g, dict) or not isinstance(g.get("host"), str) or not g["host"]:
             raise ConfigError("each [[gitlab]] needs a host")
@@ -133,7 +134,7 @@ def parse_config(raw):
     return {
         "view": view,
         "period": period,
-        "github": {"host": github.get("host", "github.com"), "accounts": accounts},
+        "github": {"host": host, "accounts": accounts},
         "gitlab": gitlab,
         "scale": parse_scale(raw.get("scale", "auto")),
     }
@@ -656,7 +657,7 @@ def render(cache, end, scale, refreshing_mode=None, busy=False, view="detailed",
         kinds = period_kinds(forges, end, days)
         line = ",".join(f"{k}:{n}" for k, n in kinds.items())
         out.append(f"kinds\t{line}" if days is None else f"kinds_in\t{name}\t{line}")
-    if cache.get("gh_error") and any(e.get("kind") == "github" for e in forges.values()):
+    if cache.get("gh_error") and (not forge or any(e.get("kind") == "github" for e in forges.values())):
         out.append(f"warn\tgh: {clean(cache['gh_error'])[:80]}")
     out += ["forge\t" + "\t".join(str(x) for x in r) for r in rows]
     return "\n".join(out)

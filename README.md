@@ -212,6 +212,7 @@ From a shell:
 
 ```sh
 bin/contributions show            # what the pane reads
+bin/contributions show --forge work # the same, of one forge
 bin/contributions refresh full    # fetch now, in the foreground
 bin/contributions days 2026-03-09 # each forge's cached count for a day
 ```
